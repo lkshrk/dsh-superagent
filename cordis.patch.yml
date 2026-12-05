@@ -35,6 +35,9 @@
               maxBytes: 65536
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
+          # Own native root: under a deployment's PTC root the registry lists only run_code, and the tool mask would admit nothing.
+          - id: tool-registry-native
+            name: '@deepseek-ai/dsh-tool-registry-native'
           # A foreground command waits at most 5 s, then the shell tool moves it to a background job.
           - id: shell
             name: cordis:group
@@ -139,6 +142,9 @@
               maxBytes: 65536
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
+          # Own native root: under a deployment's PTC root the registry lists only run_code, and the tool mask would admit nothing.
+          - id: tool-registry-native
+            name: '@deepseek-ai/dsh-tool-registry-native'
           - id: shell
             name: cordis:group
             group: true

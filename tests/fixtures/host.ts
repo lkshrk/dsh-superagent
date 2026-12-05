@@ -5,6 +5,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -209,7 +210,7 @@ export async function startRuntime(seed?: (store: Store) => void,
         const register = (tool: RegisteredTool) => { sessionTools.set(tool.name, tool); return () => sessionTools.delete(tool.name) }
         const inherited = options.globalTools ?? []
         agentCtx.reflect.provide('tools', { register, get: (name: string) => inherited.includes(name) ? { name } : undefined,
-          schemas: () => inherited.map(name => ({ name })), restrict: vi.fn(() => () => {}), guard: vi.fn(() => () => {}) })
+          getAll: () => inherited.map(name => ({ name })), restrict: vi.fn(() => () => {}), guard: vi.fn(() => () => {}) })
         const sessionSkills = new Map<string, { name: string; description: string; content: string }>()
         skills.set(sessionId, sessionSkills)
         agentCtx.reflect.provide('skills', { register: (skill: { name: string; description: string; content: string }) => {
@@ -287,6 +288,7 @@ export async function startRuntime(seed?: (store: Store) => void,
     ctx.reflect.provide('skills', { register: () => () => {} })
     ctx.reflect.provide('systemPrompt', { tools: () => () => {}, section: () => () => {}, getSectionOrder: () => 0 })
     new ToolRuntime(ctx)
+    ctx.tools.setRoot(new NativeToolRegistry())
     for (const name of options.globalTools ?? []) ctx.tools.register(toolDefinition(name) as never)
     const presetCtx = createScope(ctx, preset).ctx
     for (const name of PRESET_TOOLS) presetCtx.tools.register(toolDefinition(name) as never)
