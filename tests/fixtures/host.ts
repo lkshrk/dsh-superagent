@@ -5,6 +5,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -209,7 +210,7 @@ export async function startRuntime(seed?: (store: Store) => void,
         const register = (tool: RegisteredTool) => { sessionTools.set(tool.name, tool); return () => sessionTools.delete(tool.name) }
         const inherited = options.globalTools ?? []
         agentCtx.reflect.provide('tools', { register, get: (name: string) => inherited.includes(name) ? { name } : undefined,
-          schemas: () => inherited.map(name => ({ name })), restrict: vi.fn(() => () => {}), guard: vi.fn(() => () => {}) })
+          getAll: () => inherited.map(name => ({ name })), restrict: vi.fn(() => () => {}), guard: vi.fn(() => () => {}) })
         const sessionSkills = new Map<string, { name: string; description: string; content: string }>()
         skills.set(sessionId, sessionSkills)
         agentCtx.reflect.provide('skills', { register: (skill: { name: string; description: string; content: string }) => {
@@ -271,10 +272,9 @@ export async function startRuntime(seed?: (store: Store) => void,
     }),
     selectModel: vi.fn(async () => {}), resolveAgent: vi.fn(resolveDefault), rename: vi.fn(async () => {}),
     prompt: vi.fn(() => { throw new Error('Plugin delivery must not use user RPC') }),
-    inspect: vi.fn(async () => ({ events: [] })),
   }
   const reader = { read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} }
-  const persistence = { flush: vi.fn(async () => {}), open: vi.fn(async () => reader) }
+  const persistence = { flush: vi.fn(async () => {}), stat: vi.fn(async () => ({})), open: vi.fn(async () => reader) }
   const webServer = { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }
   const jobs = jobRegistry(id => agents.get(id))
   const subagents = subagentRuntime(agents)
@@ -288,6 +288,7 @@ export async function startRuntime(seed?: (store: Store) => void,
     ctx.reflect.provide('skills', { register: () => () => {} })
     ctx.reflect.provide('systemPrompt', { tools: () => () => {}, section: () => () => {}, getSectionOrder: () => 0 })
     new ToolRuntime(ctx)
+    ctx.tools.setRoot(new NativeToolRegistry())
     for (const name of options.globalTools ?? []) ctx.tools.register(toolDefinition(name) as never)
     const presetCtx = createScope(ctx, preset).ctx
     for (const name of PRESET_TOOLS) presetCtx.tools.register(toolDefinition(name) as never)
@@ -348,7 +349,7 @@ export async function startRuntime(seed?: (store: Store) => void,
   const step = (sessionId: string) => { steps.get(sessionId)!() }
   /** A step of the worker claims what waits for it, and is cut off before the Session took it. */
   const claim = (sessionId: string) => { claims.get(sessionId)!() }
-  return { runtime, ctx, directory, agents, registry: services.workspaceRegistry, tools, skills, deliveries, relays, candidates, runTool, route, acceptedTicket, api, controller, subprocess, hooks, resolveDefault, stop,
+  return { runtime, ctx, directory, agents, registry: services.workspaceRegistry, tools, skills, deliveries, relays, candidates, runTool, route, acceptedTicket, api, controller, persistence, subprocess, hooks, resolveDefault, stop,
     jobs, subagents, step, claim }
 }
 export type Host = Awaited<ReturnType<typeof startRuntime>>

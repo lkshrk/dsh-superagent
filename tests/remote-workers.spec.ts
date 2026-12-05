@@ -501,11 +501,11 @@ describe('the Linear tools of a worker splitting an epic', () => {
     const SEARCH = SERVED('searxng', ['searxng_web_search'])
     const registry = () => h!.ctx.tools as unknown as ToolRuntime
     const agentOf = (id: string) => h!.agents.get(id) as never
-    const mcpOf = (id: string) => registry().schemas().map(tool => tool.name)
+    const mcpOf = (id: string) => registry().getAll().map(tool => tool.name)
       .filter(name => (name.startsWith('mcp__') || name.includes('mcp_resource')) && registry().get(name, agentOf(id)) !== undefined)
     /** The first reason the registry's guards, global then along the agent's scope chain, give for refusing a call. */
-    const reason = (id: string, name: string, args: unknown = {}) => (registry() as unknown as { guardReason: (exec: unknown) => string | undefined })
-      .guardReason({ name, arguments: args, agent: agentOf(id) })
+    const reason = (id: string, name: string, args: unknown = {}) => (registry() as unknown as { checkGuards: (exec: unknown) => { reason: string } | undefined })
+      .checkGuards({ name, arguments: args, agent: agentOf(id) })?.reason
     const logs: string[] = []
     /** Mounts MCP servers at the host root, as dsh-yawn does once they connect; returns their unmount. */
     const connect = (names: string[]) => { const disposers = names.map(name => registry().register(toolDefinition(name) as never)); return () => { disposers.forEach(dispose => { dispose() }) } }
@@ -687,6 +687,13 @@ describe('the Linear tools of a worker splitting an epic', () => {
         expect(upload(undefined)).toBe(UPLOAD_TYPE)
       }
     })
+  })
+
+  it('says so when a Session runs under a PTC tool registry, whose only entry leaves it no tools', async () => {
+    await start(['run_code'])
+    const worker = `worker-${tickets.split}`
+    expect(allowed(worker)).toEqual([])
+    expect(stderr.filter(line => line.includes(worker))).toContainEqual(expect.stringContaining('runs under a PTC tool registry'))
   })
 
   it('keeps the previous mask when a rebuild fails, and rebuilds again on a later change', async () => {

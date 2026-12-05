@@ -25,29 +25,7 @@ export async function initializeRoleModel(ctx: Context, agent: Agent, model: Rol
   if (!chosen || seeded()) return
   const selected = await resolveRoleModel(ctx, chosen)
   if (seeded()) return
-  // Avoid selectModel because it mutates the global DSH default; inject the selection for the initial request only.
+  // Not sessionController.selectModel, which also changes the global DSH default.
   agent.session.append('model/selection', selected)
-  let initial = true
-  let assembled: ModelSelection | undefined
-  agent.ctx.effect(() => {
-    const disposers = [
-      agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
-        const selection = initial ? selected : undefined
-        const result = await next()
-        assembled = selection
-        return selection ? { ...result, variables: { ...result.variables, provider: selection.provider, model: selection.model } } : result
-      }, { prepend: true }),
-      agent.ctx.on('agent/request', async (_payload, next) => {
-        const result = await next()
-        if (!assembled) return result
-        const { reasoningEffort: _inherited, ...rest } = result
-        return { ...rest, ...assembled }
-      }, { prepend: true }),
-      ctx.on('session/event', (session, event) => {
-        if (session === agent.session && (event.type === 'request/header' || event.type === 'model/selection')) initial = false
-      }),
-    ]
-    return () => disposers.forEach(dispose => dispose())
-  })
   await ctx.sessionPersistence.flush()
 }

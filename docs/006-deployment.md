@@ -85,7 +85,7 @@ A comment addresses the bot when it mentions `@my-app` or `@my-app[bot]`. Leave 
 Run this block once, on a machine that has no `superagent` profile yet:
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.2.1-rc.3
+npm install -g @deepseek-ai/dsh@0.2.3-alpha.3
 git clone <this repository> dsh-superagent && cd dsh-superagent
 pnpm install && pnpm build
 dsh superagent --from-default-profile web --dump-config > /dev/null
@@ -333,7 +333,7 @@ Configure the entry in the profile's `cordis.patch.yml`:
 `authenticatedPanel: true`:
 
 - The Web server may bind a non-loopback address, such as the pod IP.
-- Each `/orchestrator/api/` request must pass DeepSeek Harness's own Connection check. Its Host must be a loopback name, the bind address or one of `trustedHosts`, and an `Origin`, when sent, must match it. The browser sign-in cookie, which dsh-yawn's passcode or OIDC sign-in sets, is always required, also on loopback: requests without it, such as `scripts/dsh-superagent status`, receive 403. The `x-orchestrator-request` header is still required.
+- Each `/orchestrator/api/` request must pass DeepSeek Harness's own Connection check. Its Host must be a loopback name, the bind address or one of `trustedHosts`, and an `Origin`, when sent, must match it. The browser sign-in cookie, which dsh-yawn's passcode or OIDC sign-in sets, is always required, also on loopback: requests without it, such as `scripts/dsh-superagent status`, are refused by DeepSeek Harness with 401. The `x-orchestrator-request` header is still required.
 
 On the dsh-yawn side:
 
@@ -359,6 +359,8 @@ A database migrated by a newer version cannot be opened by an older one. Rollbac
 ### Agent presets
 
 The worker and router presets move shell commands to the background after 5 seconds. A Session cannot load without its preset. Keep the `dsh-superagent-worker` and `dsh-superagent-router` rows in `cordis.patch.yml` while their Sessions are in use; otherwise resume fails with `agent-preset/not-found`.
+
+Both presets mount their own native tool registry, so they work when the deployment's default registry is PTC. A worker's subagents run under DeepSeek Harness's `standard` preset: in a deployment whose default registry is PTC they get no tools, and dsh-superagent logs a warning naming the Session.
 
 ## Troubleshooting
 
