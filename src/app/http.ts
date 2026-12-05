@@ -77,10 +77,9 @@ export function sameOrigin(req: Pick<IncomingMessage, 'headers'>, port: number |
   if (port === undefined || host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return false
   return req.headers['x-orchestrator-request'] === '1' && (req.headers.origin === undefined || req.headers.origin === `http://${host}`)
 }
-/** DSH's Connection service, whose Host/Origin fence and browser sign-in guard its own `/api` routes. */
-interface Connection { requestRejection(request: Pick<IncomingMessage, 'headers'>): number | undefined }
-export function signedIn(req: Pick<IncomingMessage, 'headers'>, connection: Connection | undefined): boolean {
-  return req.headers['x-orchestrator-request'] === '1' && connection !== undefined && connection.requestRejection(req) === undefined
+/** With `authenticatedPanel` DSH admits the route only for a signed-in Peer, after its own Host and Origin check. */
+export function signedIn(req: Pick<IncomingMessage, 'headers'>, peer: unknown): boolean {
+  return req.headers['x-orchestrator-request'] === '1' && peer !== undefined
 }
 /** A Source package's schema may come from its own copy of zod, whose errors are no `z.ZodError` of this one. */
 const zodError = (error: unknown): error is z.ZodError => error instanceof z.ZodError
@@ -238,14 +237,13 @@ function match(table: Routes, method: string, segments: string[]) {
 export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
   const authenticated = runtime.machine.authenticatedPanel
   if (!authenticated && ctx.webServer.host !== '127.0.0.1') throw new Error('Orchestrator management requires a loopback Web server')
-  const admitted = (req: IncomingMessage): boolean => authenticated ? signedIn(req, ctx.get('connection') as Connection | undefined)
-    : sameOrigin(req, ctx.webServer.port)
+  const admitted = (req: IncomingMessage, peer: unknown): boolean => authenticated ? signedIn(req, peer) : sameOrigin(req, ctx.webServer.port)
   const table = routes(runtime)
   const disposers = [
-    ctx.webServer.register({ kind: 'prefix', path: '/orchestrator', handler: async (req, res) => {
+    ctx.webServer.register({ kind: 'prefix', path: '/orchestrator', auth: authenticated ? 'required' : 'anonymous', handler: async (req, res, peer) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       if (!url.pathname.startsWith('/orchestrator/api/')) { res.writeHead(404); res.end(); return }
-      if (!admitted(req)) { json(res, 403, { error: authenticated ? 'Signed-in management request required' : 'Same-origin management request required' }); return }
+      if (!admitted(req, peer)) { json(res, 403, { error: authenticated ? 'Signed-in management request required' : 'Same-origin management request required' }); return }
       try {
         await runtime.ready
         const route = match(table, req.method ?? 'GET', url.pathname.slice('/orchestrator/api/'.length).split('/'))
