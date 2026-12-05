@@ -1577,6 +1577,19 @@ it('tells the conversation that the PR merged when work a restart recovered ends
   expect(agents.get(sessionId)!.cancel).not.toHaveBeenCalled()
 })
 
+it('does not cancel a worker whose ready report lands in the same millisecond as the Input delivered before it', async () => {
+  const { ticket, sessionId } = await acceptedTicket()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    runtime.engine.assignmentInterrupted(ticket.id, runningAssignment(runtime.store.tickets.get(ticket.id)!)!.id)
+    await runtime.idle()
+    expect(runningAssignment(runtime.store.tickets.get(ticket.id)!)!.deliveredAt).toBeDefined()
+    await runTool(sessionId, 'orchestrator_report', { state: 'ready', summary: 'Recovered and verified' })
+  } finally { vi.useRealTimers() }
+  expect(runtime.store.tickets.get(ticket.id)!.ended).toBeDefined()
+  expect(agents.get(sessionId)!.cancel).not.toHaveBeenCalled()
+})
+
 it('restarts a worker that was mid-work when the host stopped with the recovery note, and records no end of its turn', async () => {
   const { ticket, sessionId } = await acceptedTicket()
   await runTool(sessionId, 'orchestrator_report', { state: 'progress', summary: 'halfway' })

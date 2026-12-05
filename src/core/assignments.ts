@@ -110,7 +110,9 @@ export class Assignments extends EnginePart {
     const assignment = runningAssignment(ticket) ?? latestAssignment(ticket)
     if (!assignment) throw new UserError('unknownAssignment')
     if (assignment.state === 'ended') throw new UserError('assignmentEnded')
-    const at = this.now()
+    const clock = this.now(), delivered = assignment.deliveredAt
+    // An equal timestamp would read as an Input delivered since this report.
+    const at = delivered && clock <= delivered ? new Date(Date.parse(delivered) + 1).toISOString() : clock
     const previous = ticket.attention
     const ask = (question: string) => ({ id: key('attention', ticketId, question, at), question, ...(report.askedBy ? { triggerId: report.askedBy } : {}) })
     const asked = report.question && report.question !== previous?.question ? ask(report.question) : previous
