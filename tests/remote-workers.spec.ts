@@ -689,6 +689,13 @@ describe('the Linear tools of a worker splitting an epic', () => {
     })
   })
 
+  it('says so when a Session runs under a PTC tool registry, whose only entry leaves it no tools', async () => {
+    await start(['run_code'])
+    const worker = `worker-${tickets.split}`
+    expect(allowed(worker)).toEqual([])
+    expect(stderr.filter(line => line.includes(worker))).toContainEqual(expect.stringContaining('runs under a PTC tool registry'))
+  })
+
   it('keeps the previous mask when a rebuild fails, and rebuilds again on a later change', async () => {
     const tools = [...UNLINKED]
     await start(tools)
