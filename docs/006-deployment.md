@@ -360,6 +360,8 @@ A database migrated by a newer version cannot be opened by an older one. Rollbac
 
 The worker and router presets move shell commands to the background after 5 seconds. A Session cannot load without its preset. Keep the `dsh-superagent-worker` and `dsh-superagent-router` rows in `cordis.patch.yml` while their Sessions are in use; otherwise resume fails with `agent-preset/not-found`.
 
+Both presets mount their own native tool registry, so they work when the deployment's default registry is PTC. A worker's subagents run under DeepSeek Harness's `standard` preset: in a deployment whose default registry is PTC they get no tools, and dsh-superagent logs a warning naming the Session.
+
 ## Troubleshooting
 
 Setup problems appear on the overview with a link to the fix, in the panel's language; the log and the API show the English text below.

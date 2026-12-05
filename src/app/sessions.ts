@@ -416,6 +416,9 @@ export class Sessions {
       const key = allow.join('\n')
       if (building || mask?.key === key) return
       const previous = mask
+      if (!previous && !allow.length && tools.get('run_code', parent)) {
+        report(this.ctx, 'warn', 'dsh-superagent gives %s no tools: it runs under a PTC tool registry, which lists only run_code; mount a native one for its preset', agent.id)
+      }
       const linear = allow.filter(admittedLinear)
       building = true
       try { mask = { key, linear, dispose: tools.restrict({ allow }) } } finally { building = false }
