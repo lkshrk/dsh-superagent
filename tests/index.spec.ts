@@ -73,7 +73,7 @@ it('loads without DSH\'s permission presets, which a host whose shells run in re
 })
 
 describe('permission presets', () => {
-  const services = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'tools', 'systemPrompt', 'skills', 'webServer', 'llm', 'subprocess']
+  const services = ['agents', 'sessionController', 'modelController', 'sessionPersistence', 'workspaceRegistry', 'tools', 'systemPrompt', 'skills', 'webServer', 'llm', 'subprocess']
   async function host(remoteWorkers: boolean) {
     const ctx = new Context()
     for (const name of services) ctx.reflect.provide(name, {})

@@ -61,7 +61,7 @@ declare module '@deepseek-ai/cordis' {
  * changes the profile, schedules work or starts goals outside the worker slots, the pause and a person's hold, starts or
  * messages other Sessions, or edits documents.
  */
-const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'bash', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
+const WORK_TOOLS = ['read', 'write', 'edit', 'apply_patch', 'read_image', 'glob', 'grep', 'bash', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
   'web_fetch', 'skill', 'todo_write', 'subagent', 'list_subagent_models', 'send_message', 'list_agents', 'interrupt_agent']
 const MASTER_TOOLS = ['skill', 'bash', 'read', 'read_image', 'job_output', 'job_list', 'job_kill']
 /** Main Session tools that change what the host runs; with `remoteWorkers` only the signed-in panel changes them. */
@@ -412,10 +412,13 @@ export class Sessions {
     let mask: { key: string, linear: string[], dispose: () => void } | undefined, building = false
     // An MCP server may register its tools after this Session started, so the mask follows the registry.
     const restrict = () => {
-      const allow = [...WORK_TOOLS.filter(name => tools.get(name, parent)), ...remote ? tools.schemas(parent).map(tool => tool.name).filter(mcp) : []]
+      const allow = [...WORK_TOOLS.filter(name => tools.get(name, parent)), ...remote ? tools.getAll(parent).map(tool => tool.name).filter(mcp) : []]
       const key = allow.join('\n')
       if (building || mask?.key === key) return
       const previous = mask
+      if (!previous && !allow.length && tools.get('run_code', parent)) {
+        report(this.ctx, 'warn', 'dsh-superagent gives %s no tools: it runs under a PTC tool registry, which lists only run_code; mount a native one for its preset', agent.id)
+      }
       const linear = allow.filter(admittedLinear)
       building = true
       try { mask = { key, linear, dispose: tools.restrict({ allow }) } } finally { building = false }
