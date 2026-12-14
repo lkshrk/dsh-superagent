@@ -22,7 +22,7 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 /** A host with the services the plugin injects, enough for it to start and wait for setup. */
 function host(): Context {
   const ctx = new Context()
-  const services: Record<string, unknown> = { agents: new Map(), sessionController: {}, sessionPersistence: { flush: async () => {} }, workspaceRegistry: {},
+  const services: Record<string, unknown> = { agents: new Map(), sessionController: {}, modelController: {}, sessionPersistence: { flush: async () => {} }, workspaceRegistry: {},
     tools: {}, systemPrompt: {}, skills: {}, llm: {}, subprocess: {}, webServer: { host: '127.0.0.1', port: 3082, register: () => () => {} } }
   for (const [name, service] of Object.entries(services)) ctx.reflect.provide(name, service)
   return ctx
