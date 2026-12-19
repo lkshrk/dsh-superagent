@@ -7,6 +7,12 @@
   },
   packageRules: [
     {
+      // dsh-yawn runs Node 24.19.0: 24.20 to 24.22.3 break its HTTP/2 tunnel (nodejs/node#65677).
+      matchManagers: ["nodenv"],
+      matchDepNames: ["node"],
+      enabled: false,
+    },
+    {
       groupName: "dsh and cordis",
       matchPackageNames: ["@deepseek-ai/**"],
     },
