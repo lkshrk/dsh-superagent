@@ -25,7 +25,7 @@ export interface TicketLogHost {
 }
 
 /** What a live ticket's worker was last seen doing. Tool calls are kept by Session and call id, with the tool's name. */
-interface Activity { calls: Map<string, Map<string, string>>; lastCall?: number; started?: string; sandbox?: string; locating?: Promise<void> }
+interface Activity { calls: Map<string, Map<string, string>>; lastCall?: number; started?: string; sandbox?: string; unreadable?: boolean; locating?: Promise<void> }
 
 /** The name people know a ticket's request by: its Linear issue, or its GitHub Issue or pull request. */
 export function ticketIdentifier(host: Pick<TicketLogHost, 'store' | 'repository'>, ticket: Ticket): string | undefined {
@@ -60,7 +60,11 @@ export class TicketLog {
       activity.calls.set(session.id, calls.set(event.data.callId, TOOL_NAME.test(event.data.name) ? event.data.name : 'an unknown tool'))
       activity.lastCall = Date.now()
     }))
-    const timer = setInterval(() => { void this.beat() }, HEARTBEAT_MS)
+    const timer = setInterval(() => {
+      this.beat().catch((error: unknown) => {
+        if (this.disposers.length) report(ctx, 'warn', 'dsh-superagent could not log what the workers do: %s', String(error))
+      })
+    }, HEARTBEAT_MS)
     timer.unref?.()
     this.disposers.push(() => { clearInterval(timer) })
   }
@@ -91,6 +95,7 @@ export class TicketLog {
     const running = this.host.store.tickets.open().filter(ticket => this.host.executor.holdsSlot(ticket))
     await Promise.all(running.map(async ({ id }) => {
       await this.locate(id)
+      if (!this.disposers.length) return
       const ticket = this.host.store.tickets.get(id)
       if (!ticket || !liveTicket(ticket)) return
       const { calls, lastCall, sandbox } = this.activity(id)
@@ -101,6 +106,7 @@ export class TicketLog {
         lastCall === undefined ? 'no tool call since dsh-superagent started' : `last tool call ${elapsed(Date.now() - lastCall)} ago`,
         tools.join(', ') || 'no tool', jobs ? `; background jobs: ${jobs}` : '', sandbox ? `; sandbox ${sandbox}` : '')
     }))
+    if (!this.disposers.length) return
     const load = this.load()
     if (load) this.write('load: %s', load)
   }
@@ -127,11 +133,16 @@ export class TicketLog {
     if (!manager?.getSandboxStatus) return Promise.resolve()
     const activity = this.activity(ticketId)
     return activity.locating ??= until(manager.getSandboxStatus(workerSessionId(ticketId)), undefined, SANDBOX_READ_MS).then(status => {
-      const sandbox = status ? status.sandbox?.sandboxId : undefined
-      if (!sandbox || sandbox === activity.sandbox || !this.disposers.length) return
+      if (!status || !this.disposers.length) return
+      if (activity.unreadable) this.line(ticketId, 'can read the sandbox again', false)
+      activity.unreadable = false
+      const sandbox = status.sandbox?.sandboxId
+      if (!sandbox || sandbox === activity.sandbox) return
       activity.sandbox = sandbox
       this.line(ticketId, `runs in sandbox ${sandbox}`, false)
     }).catch((error: unknown) => {
+      if (activity.unreadable || !this.disposers.length) return
+      activity.unreadable = true
       report(this.host.context, 'warn', 'dsh-superagent could not read the sandbox of ticket %s: %s', ticketId, String(error))
     }).finally(() => { delete activity.locating })
   }

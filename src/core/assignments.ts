@@ -96,7 +96,7 @@ export class Assignments extends EnginePart {
    * Records a worker status report on an open ticket's current assignment, updating `attention`, `answers`, held automated
    * inputs, and ending the ticket when `dropped` or when `ready` and not waiting on followed threads (`followsDone`).
    * @throws UserError for an unknown or ended ticket, an ended assignment, a question combined with a ready result or answer,
-   * a default without a question or on a report other than `progress`, or a question/answer referencing a non-human or unreached trigger.
+   * a default without a question, on a report other than `progress` or while a question without one is open, or a question/answer referencing a non-human or unreached trigger.
    */
   report(ticketId: string, report: WorkerReport): Ticket {
     const ticket = this.require(ticketId)
@@ -104,6 +104,7 @@ export class Assignments extends EnginePart {
     if (report.question && (report.state === 'ready' || report.answers)) throw new UserError('questionWithResult')
     if (report.askedBy && !report.question) throw new UserError('askerWithoutQuestion')
     if (report.default && (!report.question || report.state !== 'progress')) throw new UserError('defaultWithoutQuestion')
+    if (report.default && ticket.attention && !ticket.attention.default) throw new UserError('defaultOverOpenQuestion')
     const person = (id: string, channel: boolean) => {
       const trigger = this.repo.triggers.get(id)
       return !!trigger?.human && (!channel || !!trigger.channel) && this.reaches(ticket, trigger, false)

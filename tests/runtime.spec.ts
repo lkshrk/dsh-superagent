@@ -903,6 +903,14 @@ it('asks a question where the human message that raised it was written, not in t
   expect(queued.mock.calls.at(-1)![0].channel).toEqual(trigger.channel)
 })
 
+it('names the default in the question a person gets', async () => {
+  const { ticket, sessionId } = await acceptedTicket()
+  await runTool(sessionId, 'orchestrator_report', { state: 'progress', summary: 'x', human_action: 'Which color?', default_action: 'Use red.' })
+  const queued = vi.spyOn(runtime.outbox, 'send')
+  await runTool(runtime.masterId, 'orchestrator_reply', { ticket_id: ticket.id, purpose: 'attention', human_action: 'Which color?', text: 'Which color?' })
+  expect(queued.mock.calls.at(-1)![0].text).toBe('Which color?\n\nUnless told otherwise, I go on with this: Use red.')
+})
+
 it('finds triggers by #PR number, GitHub link prefix and Feishu message id', async () => {
   const comment = commentTrigger({ id: 4, body: 'please check', user: { login: 'alice' }, html_url: 'https://github.com/acme/widgets/pull/9#issuecomment-4', created_at: '2026-09-09T00:00:00Z' }, { number: 9, isPr: true }, 'conversation', 'agent-bot')
   await receive(comment)
