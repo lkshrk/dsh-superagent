@@ -794,6 +794,32 @@ describe('worker reports', () => {
     expect(cleared).not.toHaveProperty('attention')
     expect(h.withdrawn).toEqual([key('attention-reply', asked.attention!.id), key('attention-reply', replaced.attention!.id)])
   })
+  it('keeps a question\'s default with it, and asks again when the default changes or goes away', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const report = (extra: object) => h.engine.report(ticketId, { state: 'progress', summary: 'x', ...extra }).attention
+    const asked = report({ question: 'Mandatory?', default: 'mandatory', askedBy: '1' })!
+    expect(asked).toMatchObject({ question: 'Mandatory?', default: 'mandatory', triggerId: '1' })
+    expect(report({})).toEqual(asked)
+    expect(report({ question: 'Mandatory?', default: 'mandatory' })).toEqual(asked)
+    expect(h.withdrawn).toEqual([])
+    const changed = report({ question: 'Mandatory?', default: 'optional' })!
+    expect(changed).toMatchObject({ question: 'Mandatory?', default: 'optional' })
+    const waiting = report({ question: 'Mandatory?' })!
+    expect(waiting).not.toHaveProperty('default')
+    expect(new Set([asked.id, changed.id, waiting.id]).size).toBe(3)
+    expect(h.withdrawn).toEqual([asked, changed].map(item => key('attention-reply', item.id)))
+    expect(report({ question: null })).toBeUndefined()
+  })
+  it('refuses a default without its question or with a report that stops the work', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const report = (extra: object) => () => h.engine.report(ticketId, { state: 'progress', summary: 'x', default: 'red', ...extra })
+    expect(report({})).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ question: null })).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ state: 'blocked', question: 'Q?' })).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ state: 'failed', question: 'Q?' })).toThrow(new UserError('defaultWithoutQuestion'))
+  })
   it('ends the ticket on a final report: dropped drops it, ready completes it unless it follows a Source\'s Thread that is open', () => {
     const outcome = (state: 'ready' | 'dropped' | 'failed', follows: boolean, closed = false) => {
       const h = harness()

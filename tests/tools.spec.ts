@@ -405,6 +405,9 @@ it('relays a worker\'s report with its ticket card and the start of its summary,
   await h.runtime.idle()
   expect(relaysOf('worker_attention').at(-1)).toEqual({ kind: 'worker_attention', state: 'progress', read: `ticket/${ticket.id}/result`,
     ticket: expect.objectContaining({ ticket_id: ticket.id, state: 'person/answer', attention: expect.objectContaining({ question: 'Desktop too?' }) }) })
+  await h.runTool(sessionId, 'orchestrator_report', { state: 'progress', summary: 'Goes on.', human_action: 'Mandatory?', default_action: 'mandatory' })
+  await h.runtime.idle()
+  expect(relaysOf('worker_attention').at(-1)).toMatchObject({ ticket: { state: 'working', attention: { question: 'Mandatory?', default: 'mandatory' } } })
   const summary = 'Done. ' + 'Evidence. '.repeat(100)
   await h.runTool(sessionId, 'orchestrator_report', { state: 'ready', summary, human_action: null })
   await h.runtime.idle()

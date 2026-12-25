@@ -414,6 +414,20 @@ describe('a worker whose work runs in the background', () => {
   it('frees the slot of a worker that asks a person a question with a progress report', async () => {
     await handsOff({ state: 'progress', summary: 'The server runs.', human_action: 'Does the button look right?' })
   })
+  it('keeps the slot, subagents and jobs of a worker that asks with a default, and hands it the answer', async () => {
+    const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
+    const child = h.subagents.spawn(one.sessionId)
+    await h.runTool(one.sessionId, 'orchestrator_report', { state: 'progress', summary: 'Building.', human_action: 'Mandatory?', default_action: 'mandatory' })
+    idle(one.sessionId); await h.runtime.idle()
+    expect(h.runtime.executor.activeCount()).toBe(1)
+    expect(h.subagents.live(child)).toBe(true)
+    expect(latestAssignment(h.runtime.store.tickets.get(one.ticket.id)!)?.report?.state).toBe('progress')
+    h.runtime.receive(feishu('2', '@bot 改成可选', { root_id: 'om_1' })); await h.runtime.idle()
+    const stored = h.runtime.store.tickets.get(one.ticket.id)!
+    expect(stored.inputs.at(-1)).toMatchObject({ kind: 'trigger', human: true })
+    expect(stored.undelivered).toEqual([])
+    expect(h.subagents.live(child)).toBe(true)
+  })
   it('leaves the background work of a turn a person started in the worker\'s Session after a hand-off to that turn', async () => {
     const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
     const agent = h.agents.get(one.sessionId)!

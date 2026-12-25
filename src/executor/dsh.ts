@@ -761,12 +761,12 @@ export class DshExecutor implements Executor {
       const stored = this.host.store.tickets.get(ticket.id)
       return stored && liveTicket(stored) && runningAssignment(stored)?.id === idle.id ? stored : undefined
     }
-    // A worker whose last word was its result, a question for a person, or a blocked or failed report handed off to a person;
+    // A worker whose last word was its result, a question it waits on, or a blocked or failed report handed off to a person;
     // an Input delivered after its result or question is new work.
     const handedOff = (stored: Ticket) => {
       const assignment = runningAssignment(stored), report = assignment?.report
       const since = !!assignment?.deliveredAt && !!report && assignment.deliveredAt >= report.at
-      return ((report?.state === 'ready' || !!stored.attention) && !since) || waitsForPerson(stored)
+      return ((report?.state === 'ready' || (!!stored.attention && !stored.attention.default)) && !since) || waitsForPerson(stored)
     }
     const before = live()
     if (!before || this.host.closing()) return

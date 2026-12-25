@@ -31,7 +31,8 @@ export function ticketCard(ticket: Ticket) {
   const pull = pullOf(ticket)
   return { ticket_id: ticket.id, title: ticket.title, state: cardState(ticket), strength: ticket.mandate.strength,
     ...(pull ? { pr_number: pull.number, ...pull.repository ? { pr_repository: pull.repository } : {} } : {}), ...(ended ? { ended } : {}),
-    ...(attention ? { attention: { question: attention.question, ...attention.triggerId ? { trigger_id: attention.triggerId } : {} } } : {}),
+    ...(attention ? { attention: { question: attention.question, ...attention.default ? { default: attention.default } : {},
+      ...attention.triggerId ? { trigger_id: attention.triggerId } : {} } } : {}),
     preview: preview(latestReport(ticket)?.summary ?? ''), read: `ticket/${ticket.id}` }
 }
 /** Strips `policyVersion`, an internal hash that callers never query by. */

@@ -347,7 +347,7 @@ The control plane's container log names each ticket by its Linear issue, or its 
 
 | Line | When |
 | --- | --- |
-| `ticket CIV-392 (<id>) in <repository> is queued` · `started` · `asks a person a question` · `handed back: ready` (or `blocked`, `failed`) · `waits for a message` · `ended: <outcome>` | At once, each followed by `load:` with the running and queued tickets of every repository |
+| `ticket CIV-392 (<id>) in <repository> is queued` · `started` · `asks a person a question` (with `and goes on with its default` when it does not wait) · `handed back: ready` (or `blocked`, `failed`) · `waits for a message` · `ended: <outcome>` | At once, each followed by `load:` with the running and queued tickets of every repository |
 | `ticket CIV-392 (<id>) in <repository> runs in sandbox <name>` | After the worker's first tool call that needed its sandbox, and when it gets another one. On Kubernetes the pod has the sandbox's name |
 | `ticket CIV-392 (<id>): <stage>; last tool call 3m20s ago; running bash; background jobs: 1; sandbox <name>` | Every 5 minutes for each ticket that holds a worker slot; its subagents' tool calls count too |
 | `load: <repository> 3 running, 2 queued` | Every 5 minutes while a ticket runs or is queued |

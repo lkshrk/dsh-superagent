@@ -48,9 +48,11 @@ describe('ticket log', () => {
     expect(lines).toEqual([])
     await report({ state: 'progress', human_action: 'SECRET-QUESTION?' })
     await report({ state: 'progress', human_action: 'SECRET-QUESTION?' })
+    await report({ state: 'progress', human_action: 'SECRET-OTHER?', default_action: 'SECRET-DEFAULT' })
     await report({ state: 'blocked' })
     await report({ state: 'ready' })
     expect(lines.map(line => line.split(';')[0])).toEqual([`${name} in acme/widgets asks a person a question`,
+      `${name} in acme/widgets asks a person a question and goes on with its default`,
       `${name} in acme/widgets handed back: blocked`, `${name} in acme/widgets handed back: ready`, `${name} in acme/widgets ended: completed`])
     expect(lines.join('\n')).not.toContain('SECRET')
   })

@@ -13,6 +13,8 @@ export interface WorkerReport {
   summary: string
   /** Open question for a person: a string asks it, `null` clears an open one, and `undefined` keeps the current one. */
   question?: string | null
+  /** With `question` and `progress`: what the worker does unless told otherwise, so that it goes on without the answer. */
+  default?: string
   /** The person's message whose request raised the question; routes the question to the channel where it was written. */
   askedBy?: string
   /** The person's question this report answers, which the worker thereby takes up; authorizes the main Session to send an answer reply. */
@@ -94,13 +96,14 @@ export class Assignments extends EnginePart {
    * Records a worker status report on an open ticket's current assignment, updating `attention`, `answers`, held automated
    * inputs, and ending the ticket when `dropped` or when `ready` and not waiting on followed threads (`followsDone`).
    * @throws UserError for an unknown or ended ticket, an ended assignment, a question combined with a ready result or answer,
-   * or a question/answer referencing a non-human or unreached trigger.
+   * a default without a question or on a report other than `progress`, or a question/answer referencing a non-human or unreached trigger.
    */
   report(ticketId: string, report: WorkerReport): Ticket {
     const ticket = this.require(ticketId)
     if (!liveTicket(ticket)) throw new UserError('ticketEnded')
     if (report.question && (report.state === 'ready' || report.answers)) throw new UserError('questionWithResult')
     if (report.askedBy && !report.question) throw new UserError('askerWithoutQuestion')
+    if (report.default && (!report.question || report.state !== 'progress')) throw new UserError('defaultWithoutQuestion')
     const person = (id: string, channel: boolean) => {
       const trigger = this.repo.triggers.get(id)
       return !!trigger?.human && (!channel || !!trigger.channel) && this.reaches(ticket, trigger, false)
@@ -114,8 +117,9 @@ export class Assignments extends EnginePart {
     // An equal timestamp would read as an Input delivered since this report.
     const at = delivered && clock <= delivered ? new Date(Date.parse(delivered) + 1).toISOString() : clock
     const previous = ticket.attention
-    const ask = (question: string) => ({ id: key('attention', ticketId, question, at), question, ...(report.askedBy ? { triggerId: report.askedBy } : {}) })
-    const asked = report.question && report.question !== previous?.question ? ask(report.question) : previous
+    const ask = (question: string) => ({ id: key('attention', ticketId, question, report.default ?? '', at), question,
+      ...(report.askedBy ? { triggerId: report.askedBy } : {}), ...(report.default ? { default: report.default } : {}) })
+    const asked = report.question && (report.question !== previous?.question || report.default !== previous.default) ? ask(report.question) : previous
     const attention = report.question === null || report.state === 'ready' ? undefined : asked
     if (attention) ticket.attention = attention
     else delete ticket.attention
@@ -127,7 +131,7 @@ export class Assignments extends EnginePart {
     if (report.answers) this.takeUp(ticketId, report.answers)
     if (report.state === 'blocked' || report.state === 'failed') ticket.undelivered = ticket.undelivered.filter(id => !automatic(ticket.inputs.find(input => input.id === id)))
     this.repo.tickets.save(ticket)
-    this.emit('ticket.reported', { ticketId, state: report.state, ...(attention && attention.id !== previous?.id ? { asked: true as const } : {}) })
+    this.emit('ticket.reported', { ticketId, state: report.state, ...(attention && attention.id !== previous?.id ? { asked: attention.default ? 'continues' as const : 'waits' as const } : {}) })
     // A ticket that follows Threads ends with them: a ready report ends it only once followsDone holds, with that outcome.
     const ready = !ticket.follows?.length ? 'completed' : this.tickets.followsDone(ticket)?.outcome
     // A dropped report after a close the ticket deferred ends it as the close did, which its final notice tells.

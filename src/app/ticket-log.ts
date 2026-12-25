@@ -77,7 +77,7 @@ export class TicketLog {
       this.line(event.data.ticketId, 'started')
     } else if (event.type === 'ticket.reported') {
       const { ticketId, state, asked } = event.data
-      if (asked) this.line(ticketId, 'asks a person a question')
+      if (asked) this.line(ticketId, `asks a person a question${asked === 'continues' ? ' and goes on with its default' : ''}`)
       if (state === 'ready' || state === 'blocked' || state === 'failed') this.line(ticketId, `handed back: ${state}`)
       else if (state === 'waiting' && !asked) this.line(ticketId, 'waits for a message')
     } else if (event.type === 'ticket.ended') {
