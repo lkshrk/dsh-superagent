@@ -61,6 +61,8 @@ export interface SourceContext {
     open(): Ticket[]
     /** Tickets whose `updatedAt` is after `after` in (updatedAt, id) order, at most `limit` (clamped 1-500), with their stage; `next` is the last one's position, or `after`. */
     changed(after: TicketCursor, limit: number): { items: TicketChange[]; next: TicketCursor }
+    /** Ids of the tickets whose launch waits for a worker slot, next to start first. */
+    queue?(): string[]
     /** Binds an open ticket to follow a Source Thread (`own` when opened by the ticket) so the Thread's close, not a ready report, ends the ticket. */
     bindThread(id: string, thread: ThreadRef, own: boolean): void
     /** Subscribes a ticket to a Source Thread for input only: a person's message there reaches the ticket as a follow-up its worker decides; the ticket gains no Channel and no `follows` entry, so its replies and its end are unchanged. */

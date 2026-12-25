@@ -1,5 +1,5 @@
 /** Reliable outbound message delivery backed by persistent receipts and retried reply effects. */
-import type { OutboundMessage, Outbox as OutboxPort, ReplyStatus } from '../core/index.ts'
+import { ticketStage, type OutboundMessage, type Outbox as OutboxPort, type ReplyStatus } from '../core/index.ts'
 import type { Commands } from '../infra/commands.ts'
 import { checkedImText } from '../infra/text.ts'
 import type { SourceRegistry } from '../sources/registry.ts'
@@ -7,7 +7,7 @@ import { FAILURES_BEFORE_ERROR, Later, type Effects } from './effects.ts'
 import type { Store } from './store.ts'
 
 export interface OutboxHost {
-  readonly store: Pick<Store, 'atomic' | 'receipts'>
+  readonly store: Pick<Store, 'atomic' | 'receipts' | 'tickets'>
   readonly effects: Pick<Effects, 'enqueue' | 'cancel' | 'handle' | 'idle'>
   readonly sources: Pick<SourceRegistry, 'instance' | 'channelAllowed' | 'send'>
   readonly commands: Commands
@@ -44,9 +44,12 @@ export class Outbox implements OutboxPort {
     // Hold later messages for the same ticket and conversation behind an earlier pending message until it exceeds the failure threshold.
     if (store.receipts.behind(id, FAILURES_BEFORE_ERROR)) throw new Later('An earlier message of this ticket to this conversation waits')
     if (!sources.channelAllowed(receipt.channel)) { store.receipts.settle(receipt, 'channelIgnored'); return }
-    // A permanently unreachable target (such as a recalled message or deleted Issue) settles as `channelGone` so its receipt prevents retries.
-    const result = await sources.send(receipt, commands)
+    // The worker may have ended its turn since it asked, and then waits despite its default; an undelivered input alone does not stop it.
+    const ticket = receipt.question === 'continues' && receipt.ticketId ? store.tickets.get(receipt.ticketId) : undefined
+    const waits = ticket && ticketStage({ ...ticket, delivery: undefined }).stage === 'person'
+    const result = await sources.send(waits ? { ...receipt, question: 'waits' } : receipt, commands)
     if (result === 'waiting') throw new Later('The Source is not installed')
+    // A permanently unreachable target (such as a recalled message or deleted Issue) settles as `channelGone` so its receipt prevents retries.
     store.receipts.settle(receipt, result === 'gone' ? 'channelGone' : 'sent')
   }
 }

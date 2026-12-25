@@ -105,6 +105,26 @@ it('runs prepare commands in the background, side by side, while accepts, intake
   expect(h.runtime.store.tickets.list().map(ticket => ticket.assignments.at(-1)!.state)).toEqual(['running', 'running'])
 })
 
+it('lists for a Source the tickets whose launch waits for a slot, next to start first, without the one that prepares', async () => {
+  const settings = h.runtime.store.settings()
+  h.runtime.store.saveSettings({ ...settings, executor: { ...settings.executor, maxWorkers: 1, prepare: 'make worktree' } })
+  const prepare = deferred()
+  h.hooks.prepare = prepare.promise
+  const ids: string[] = []
+  for (const id of ['1', '2', '3']) {
+    const trigger = feishu(id, '@bot 修一下')
+    h.runtime.receive(trigger); await h.runtime.pump()
+    await h.route({ kind: 'accept', trigger_id: trigger.id, title: 'fix', worktree_name: `fix-${id}`, acknowledgement: '收到。' })
+    ids.push(h.runtime.store.tickets.list().find(ticket => ticket.origin.triggerId === trigger.id)!.id)
+  }
+  await waitUntil(() => h.subprocess.spawn.mock.calls.some(([spec]) => spec.argv[0] === 'sh'))
+  const queue = () => h.runtime.context({ kind: 'github', health: ['github'] }).tickets.queue!()
+  expect(queue()).toEqual(ids.slice(1))
+  h.runtime.engine.stopTicket(ids[1]!)
+  expect(queue()).toEqual([ids[2]])
+  prepare.resolve(); await h.runtime.idle()
+})
+
 it('keeps a launch that a pause cut short queued, and finishes it once processing resumes', async () => {
   const settings = h.runtime.store.settings()
   h.runtime.store.saveSettings({ ...settings, executor: { ...settings.executor, prepare: 'make worktree' } })
@@ -427,6 +447,28 @@ describe('a worker whose work runs in the background', () => {
     expect(stored.inputs.at(-1)).toMatchObject({ kind: 'trigger', human: true })
     expect(stored.undelivered).toEqual([])
     expect(h.subagents.live(child)).toBe(true)
+  })
+  it.each([
+    ['continues while the worker goes on', 'continues', false, false],
+    ['continues while the worker goes on after an input could not be delivered', 'continues', false, false, true],
+    ['waits once the worker ended its turn before the main Session asked', 'waits', true, false],
+    ['waits once the worker ended its turn while the message was held', 'waits', true, true],
+    ['waits once the worker ended its turn, also after an input could not be delivered', 'waits', true, true, true],
+  ])('sends a question with a default as one that %s', async (_name, question, ends, held, undelivered = false) => {
+    const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
+    const send = vi.spyOn(h.runtime.sources, 'send').mockResolvedValue('sent')
+    await h.runTool(one.sessionId, 'orchestrator_report', { state: 'progress', summary: 'Building.', human_action: 'Mandatory?', default_action: 'mandatory' })
+    const ask = () => { h.runtime.engine.reply({ purpose: 'attention', ticketId: one.ticket.id, question: 'Mandatory?', text: 'Mandatory, unless you object.' }) }
+    if (held) { await h.runtime.settings.pause(true, 'panel'); ask() }
+    if (ends) {
+      idle(one.sessionId)
+      await vi.waitFor(() => expect(latestAssignment(h.runtime.store.tickets.get(one.ticket.id)!)?.report?.state).toBe('waiting'))
+    }
+    if (undelivered) h.runtime.store.tickets.save({ ...h.runtime.store.tickets.get(one.ticket.id)!, delivery: { error: 'offline', at: '2026-12-25T00:00:00Z' } })
+    expect(send).not.toHaveBeenCalled()
+    if (held) await h.runtime.settings.pause(false, 'panel'); else ask()
+    await h.runtime.idle()
+    expect(send.mock.calls.map(([message]) => message.question)).toEqual([question])
   })
   it('leaves the background work of a turn a person started in the worker\'s Session after a hand-off to that turn', async () => {
     const one = await h.acceptedTicket(feishu('1', '@bot 修一'))

@@ -76,7 +76,7 @@ export interface ExecutorHost {
     | 'assignmentInterrupted'>
   readonly store: Pick<Store, 'tickets' | 'triggers' | 'set' | 'settings' | 'atomic' | 'afterCommit'>
   /** Durable effect queue through which launches and input deliveries run. */
-  readonly effects: Pick<Effects, 'enqueue' | 'handle'>
+  readonly effects: Pick<Effects, 'enqueue' | 'handle' | 'queued'>
   /** The `worker` health entry, which reports whether background worker event handling failed. */
   readonly health: HealthEntry
   readonly machine: Pick<Machine, 'stateDir' | 'remoteWorkers' | 'repositoryWorkspaces'>
@@ -554,6 +554,13 @@ export class DshExecutor implements Executor {
   }
   /** Whether a ticket holds a worker slot, also while its launch or wake starts. */
   holdsSlot(ticket: Ticket): boolean { return this.running(ticket) || this.slots.holds(ticket.id) }
+  /** Ids of the tickets whose launch waits for a worker slot, next to start first. */
+  queue(): string[] {
+    return this.host.effects.queued('launch').flatMap(({ ticketId, assignmentId }) => {
+      const ticket = this.host.store.tickets.get(ticketId), assignment = ticket && latestAssignment(ticket)
+      return ticket && liveTicket(ticket) && assignment?.id === assignmentId && assignment.state === 'pending' && !this.holdsSlot(ticket) ? [ticketId] : []
+    })
+  }
   /** Marks a ticket failed after its launch fails; the ticket waits until new human input or an explicit retry arrives. */
   private launchFailed(ticketId: string, assignmentId: string, error: unknown): void {
     const ticket = this.host.store.tickets.get(ticketId)
