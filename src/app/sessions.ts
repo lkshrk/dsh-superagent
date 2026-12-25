@@ -88,7 +88,7 @@ const DOCUMENT_ID = /^[0-9a-f]{12}$/i
 /** How many linked documents of a Trigger count, as the Linear Source lists no more. */
 const DOCUMENTS_LIMIT = 20
 /** What `get_document` takes as its id: a document's URL, its `<slug>-<id>` or its bare id; group 1 is the id Linear resolves it by. */
-const DOCUMENT_REFERENCE = /^(?:https:\/\/linear\.app\/[a-z0-9_-]+\/document\/)?(?:[a-z0-9-]*-)?([0-9a-f]{12})$/i
+const DOCUMENT_REFERENCE = /^(?:https:\/\/linear\.app\/[A-Za-z0-9_-]+\/document\/)?(?:[A-Za-z0-9-]*-)?([0-9A-Fa-f]{12})$/
 /** A document's UUID, which Linear resolves before a slug and whose last group has the shape of a slug's id. */
 const UUID_TAIL = /(?:^|\/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** LiteLLM's `linear_app` server names its tools `linear_app-<tool>`, which dsh-mcp-client keeps behind `mcp__linear__`. */
@@ -146,6 +146,13 @@ function staysWithin(selection: unknown): boolean {
     !isRecord(value) || value.select === undefined || OWN_LISTS.has(field) && staysWithin(value.select))
 }
 const NESTED_SELECT = 'A nested select is allowed on comments and their replies only, as it could read other entities; select other fields with true'
+/** The links `RetrieveEntities` may name an entity by: Linear resolves a link to whatever it points at and ignores the type given. */
+const ENTITY_LINKS: ReadonlyMap<unknown, RegExp> = new Map([
+  ['Issue', /^https:\/\/linear\.app\/[A-Za-z0-9_-]+\/issue\/[A-Za-z][A-Za-z0-9]*-[0-9]+(?:\/[A-Za-z0-9_-]+)?$/],
+  ['Document', /^https:\/\/linear\.app\/[A-Za-z0-9_-]+\/document\/[A-Za-z0-9_-]+$/],
+])
+const entityId = (type: unknown, id: string): boolean => /^[A-Za-z0-9_-]+$/.test(id) || !!ENTITY_LINKS.get(type)?.test(id)
+const ENTITY_ID = 'entity id not allowed: pass the plain id, such as ABC-123, or a linear.app link of the requested type (Issue or Document) without query or fragment'
 /** Refuses a `RetrieveEntities` call for an entity `readable` does not admit, and field selections that leave the entities read. */
 function retrieveOnly(readable: (type: unknown, id: unknown) => boolean, types: readonly string[], reason: string) {
   return ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
@@ -154,6 +161,7 @@ function retrieveOnly(readable: (type: unknown, id: unknown) => boolean, types: 
     if (tool !== RETRIEVE_TOOL) return undefined
     const { entities, selectByType, ...rest } = isRecord(input) ? input : {}
     if (!Array.isArray(entities) || !entities.length || Object.keys(rest).length) return reason
+    if (entities.some(entity => isRecord(entity) && types.some(type => type === entity.type) && typeof entity.id === 'string' && !entityId(entity.type, entity.id))) return ENTITY_ID
     if (!entities.every(entity => isRecord(entity) && readable(entity.type, entity.id))) return reason
     if (selectByType === undefined) return undefined
     if (!isRecord(selectByType) || Object.keys(selectByType).some(type => !types.includes(type))) return reason
@@ -163,11 +171,12 @@ function retrieveOnly(readable: (type: unknown, id: unknown) => boolean, types: 
 /** Refuses a `save_issue` or `CreateIssue` call that updates an issue or creates one outside `epic`. */
 function createUnder(epic: readonly string[]) {
   const label = epic[0] ?? 'the ticket\'s epic'
+  const uuid = epic.find(id => UUID_TAIL.test(id))
   return ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
     const refused = `Only sub-issues of ${label} may be created`
     if (linearTool(name) === CREATE_TOOL) {
       const { parent, relationships, ...rest } = isRecord(input) ? input : {}
-      if (!isRecord(parent) || !names(epic, parent.id)) return `${refused}: pass {"id": "${epic.at(-1) ?? 'its UUID'}"} as parent`
+      if (!isRecord(parent) || !uuid || !names([uuid], parent.id)) return `${refused}: pass {"id": "${uuid ?? 'its UUID'}"} as parent`
       const field = Object.keys(rest).find(key => !CREATE_FIELDS.has(key))
       if (field) return `${field} may not be set on a new sub-issue`
       const related = relationships === undefined || Array.isArray(relationships)
@@ -497,7 +506,14 @@ export class Sessions {
     }
     const missing = worker && admitted.size ? setTimeout(() => {
       const current = store.tickets.get(ticketId)
-      if (mask?.linear.length || !current || !liveTicket(current)) return
+      if (!current || !liveTicket(current)) return
+      if (mask?.linear.length) {
+        const served = mask.linear.map(linearTool)
+        const lacking = [...epic ? [['save_issue', CREATE_TOOL]] : [], UPLOAD_LINEAR_TOOLS].filter(tool => !tool.some(name => served.includes(name))).map(tool => tool.at(-1))
+        if (lacking.length) report(this.ctx, 'warn', 'dsh-superagent worker %s for ticket %s still lacks the Linear tools %s 60 s after it started; it has only %s',
+          agent.id, ticketId, lacking.join(', '), mask.linear.join(', '))
+        return
+      }
       report(this.ctx, 'warn', 'dsh-superagent worker %s for ticket %s still has no Linear tools 60 s after it started, so it cannot read its issue or upload screenshots; %s',
         agent.id, ticketId, unserved())
     }, 60_000) : undefined
