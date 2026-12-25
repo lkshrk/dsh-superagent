@@ -710,11 +710,11 @@ describe('the Linear tools of a worker splitting an epic', () => {
       const parent = { id: EPIC }
       expect(make({ parent, team: { key: 'ROU' }, relationships: [{ isBlockedBy: 'x' }] })).toBeUndefined()
       for (const other of [{}, { parent: { id: tickets.plain } }, { parent: EPIC }, { parentId: EPIC }]) {
-        expect(make(other)).toBe('Only sub-issues of ROU-592 may be created: pass its id as parent.id')
+        expect(make(other)).toBe(`Only sub-issues of ROU-592 may be created: pass {"id": "${EPIC}"} as parent`)
       }
-      expect(make({ parent, sharedWith: [] })).toBe('sharedWith may not be set on a new sub-issue')
-      for (const relationships of [[{ isDuplicatedBy: 'x' }], [{ isRelatedTo: 'x', unrelatedTo: 'x' }], {}]) {
-        expect(make({ parent, relationships })).toBe('A new sub-issue may only have the relationships isRelatedTo, isBlocking, isBlockedBy, isDuplicateOf')
+      for (const field of ['sharedWith', 'state', 'assignee', 'delegate']) expect(make({ parent, [field]: { id: EPIC } })).toBe(`${field} may not be set on a new sub-issue`)
+      for (const relationships of [[{ isDuplicatedBy: 'x' }], [{ isDuplicateOf: 'x' }], [{ isRelatedTo: 'x', unrelatedTo: 'x' }], {}]) {
+        expect(make({ parent, relationships })).toBe('A new sub-issue may only have the relationships isRelatedTo, isBlocking, isBlockedBy')
       }
     })
     it('lets an upload name only the worker\'s own issue', async () => {
