@@ -714,6 +714,7 @@ const TEXT = {
   'userError.notFollowing': ['这个工单没有订阅那个线程。', USER_ERRORS.notFollowing[1]],
   'userError.questionWithResult': ['给人的问题不能同时是就绪的结果或回答，请分开报告。', USER_ERRORS.questionWithResult[1]],
   'userError.defaultWithoutQuestion': ['默认做法需要附上它对应的问题，并用进展报告提交；受阻或失败的报告会等待回答。', USER_ERRORS.defaultWithoutQuestion[1]],
+  'userError.defaultOverOpenQuestion': ['未附默认做法的问题正在等待回答，不能用附有默认做法的问题替换它；有人回答后，先用 human_action:null 清除它，再提出新问题。', USER_ERRORS.defaultOverOpenQuestion[1]],
   'userError.askerWithoutQuestion': ['提出问题的消息需要附上它提出的问题。', USER_ERRORS.askerWithoutQuestion[1]],
   'userError.notAsker': ['问题必须指明提出它的那条人发的消息，且那条消息已送达这个工单。', USER_ERRORS.notAsker[1]],
   'userError.notAnswerable': ['回答必须指明它所回答的、由人提出的问题，且这个问题已送达这个工单。', USER_ERRORS.notAnswerable[1]],

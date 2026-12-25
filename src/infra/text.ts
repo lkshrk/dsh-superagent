@@ -14,6 +14,13 @@ export function checkedImText(text: string): string {
   if (count > IM_WORDS) throw new Error(`IM message has ${count} words; maximum is ${IM_WORDS}. Rewrite as a short high-level update. Do not split it into multiple messages.`)
   return text
 }
+/** A question for a person followed by its default, which is cut where the message has a word limit. */
+export function questionText(limited: boolean, text: string, fallback: string): string {
+  if (text.toLowerCase().includes(fallback.toLowerCase())) return text
+  const end = limited ? [...words.segment(fallback)].filter(segment => segment.isWordLike)[NOTE_WORDS]?.index : undefined
+  const shown = end === undefined ? fallback : `${fallback.slice(0, end).trimEnd()}…`
+  return `${text}\n\n${/\p{Script=Han}/u.test(text) ? '除非另有说明，我会先这样做：' : 'Unless told otherwise, I go on with this: '}${shown}`
+}
 export const fill = (template: string, values: Record<string, string>): string => template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '')
 /** Case-insensitive comparison for GitHub logins and repository names. */
 export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()

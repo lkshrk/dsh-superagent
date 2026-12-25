@@ -18,7 +18,7 @@ import { Store } from '../src/app/store.ts'
 import { Commands } from '../src/infra/commands.ts'
 import { inputMessage } from '../src/executor/dsh.ts'
 import { credentialHelper, workerGitConfig } from '../src/infra/environment.ts'
-import { IM_WORDS, NOTE_WORDS, checkedImText } from '../src/infra/text.ts'
+import { IM_WORDS, NOTE_WORDS, checkedImText, questionText } from '../src/infra/text.ts'
 import { SettingsSchema } from '../src/policy.ts'
 import { feishuKind, feishuTrigger } from '../src/sources/feishu.ts'
 import { githubKind } from '../src/sources/github.ts'
@@ -378,6 +378,12 @@ it('names only registered tools, schema options, environment variables and gloss
 it('enforces the word limits the text states', async () => {
   expect(checkedImText(words(IM_WORDS))).toBe(words(IM_WORDS))
   expect(() => checkedImText(words(IM_WORDS + 1))).toThrow(`maximum is ${IM_WORDS}`)
+  expect(questionText(true, 'Which color?', words(NOTE_WORDS))).toBe(`Which color?\n\nUnless told otherwise, I go on with this: ${words(NOTE_WORDS)}`)
+  const cut = questionText(true, 'Which color?', words(NOTE_WORDS + 1))
+  expect(cut.endsWith(`: ${words(NOTE_WORDS)}…`), cut).toBe(true)
+  expect(questionText(false, 'Which color?', words(NOTE_WORDS + 1)).endsWith(words(NOTE_WORDS + 1))).toBe(true)
+  expect(questionText(true, 'I use red. Another color?', 'use red')).toBe('I use red. Another color?')
+  expect(questionText(true, '用哪种颜色？', '红色')).toBe('用哪种颜色？\n\n除非另有说明，我会先这样做：红色')
   const attach = (note: string) =>
     host.run(host.runtime.masterId, 'orchestrator_route', { decisions: [{ kind: 'attach', ticket_id: 'unknown', trigger_id: 'unknown', note }] })
   // A note over the limit refuses its item alone; one at the limit goes on to the Engine, which knows no such ticket.

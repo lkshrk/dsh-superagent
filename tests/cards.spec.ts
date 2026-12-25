@@ -84,7 +84,7 @@ const RULES: [rule: string, file: string, says: string[], gone?: string[]][] = [
   ['A question with a default does not stop the worker, and an unconfirmed default is named at hand-back', 'handoff-worker',
     ['as default_action and go on with it in the same turn', 'Without default_action the work waits for the answer', 'name in the ready report\'s summary every default nobody confirmed']],
   ['A question with a default does not stop the worker, and an unconfirmed default is named at hand-back', 'handoff-orchestrator',
-    ['say in text what it does unless told otherwise']],
+    ['the host adds that default below your text, so do not repeat it', 'do not say that work waits']],
   ['The main Session investigates nothing outside an assessment', 'dispatch', ['Outside proactive assessment, do not follow context references']],
   ['A UI change carries before-and-after evidence, as a delivery requirement the team can change', 'team/delivery',
     ['PR description must contain BOTH Before and After visual evidence', 'same scenario, viewport, theme and relevant UI state', 'After-only evidence is incomplete',

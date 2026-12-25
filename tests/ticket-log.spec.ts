@@ -48,6 +48,7 @@ describe('ticket log', () => {
     expect(lines).toEqual([])
     await report({ state: 'progress', human_action: 'SECRET-QUESTION?' })
     await report({ state: 'progress', human_action: 'SECRET-QUESTION?' })
+    await report({ state: 'progress', human_action: null })
     await report({ state: 'progress', human_action: 'SECRET-OTHER?', default_action: 'SECRET-DEFAULT' })
     await report({ state: 'blocked' })
     await report({ state: 'ready' })
