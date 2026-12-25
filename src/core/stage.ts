@@ -9,14 +9,14 @@ export type TicketStage = { stage: 'person'; action: 'delivery' | 'answer' | 're
 export function ticketStage(ticket: Ticket): TicketStage {
   if (ticket.ended) return { stage: 'ended' }
   if (ticket.delivery) return { stage: 'person', action: 'delivery' }
-  if (ticket.attention) return { stage: 'person', action: 'answer' }
+  if (ticket.attention && !ticket.attention.default) return { stage: 'person', action: 'answer' }
   const assignment = latestAssignment(ticket)
   const report = assignment?.report?.state
   if (report === 'ready') return { stage: 'person', action: 'review' }
   // A human follow-up after a blocked or failed report returns the ticket to the executor.
   if ((report === 'blocked' || report === 'failed') && waitsForPerson(ticket)) return { stage: 'person', action: report }
   if (!assignment || assignment.state === 'pending') return { stage: 'working', action: 'queued' }
-  if (report === 'waiting' || assignment.state === 'ended') return { stage: 'idle' }
+  if (report === 'waiting' || assignment.state === 'ended') return ticket.attention ? { stage: 'person', action: 'answer' } : { stage: 'idle' }
   return { stage: 'working' }
 }
 

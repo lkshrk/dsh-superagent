@@ -6,6 +6,7 @@ const reported = (state: ReportState, overrides: Partial<Assignment> = {}) => as
 const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({ id: 't', title: 'x', decisionId: 'd', mandate: { strength: 'explicit', policyVersion: 'v', basis: { via: 'listed' }, actor: { source: 'feishu', id: 'ou' }, scope: '' },
   channels: [], assignments: [assignment()], inputs: [], undelivered: [], createdAt: '', updatedAt: '', origin: { triggerId: 'x', triggerIds: ['x'] }, ...overrides })
 const attention = { id: 'q', question: '?' }
+const proceeding = { ...attention, default: 'yes' }
 /** A person's message that reached the Ticket after its report. */
 const answered = { inputs: [{ id: 'i', kind: 'trigger' as const, triggerId: 'e', at: 'later', human: true as const }] }
 const reportedAt = (state: ReportState) => reported(state, { report: { state, summary: '', at: 'earlier' } })
@@ -17,6 +18,9 @@ describe('ticketStage', () => {
     ['an undelivered Input', ticket({ delivery: { error: 'offline', at: '' } }), { stage: 'person', action: 'delivery' }],
     ['delivery before answer and review', ticket({ delivery: { error: 'offline', at: '' }, attention, assignments: [reported('ready')] }), { stage: 'person', action: 'delivery' }],
     ['an Attention', ticket({ attention }), { stage: 'person', action: 'answer' }],
+    ['an Attention with a default, while the worker goes on', ticket({ attention: proceeding, assignments: [reported('progress')] }), { stage: 'working' }],
+    ['an Attention with a default, once the worker waits', ticket({ attention: proceeding, assignments: [reported('waiting')] }), { stage: 'person', action: 'answer' }],
+    ['an Attention with a default on a blocked Report', ticket({ attention: proceeding, assignments: [reported('blocked')] }), { stage: 'person', action: 'blocked' }],
     ['answer before review', ticket({ attention, assignments: [reported('ready')] }), { stage: 'person', action: 'answer' }],
     ['answer before a failure', ticket({ attention, assignments: [reported('failed')] }), { stage: 'person', action: 'answer' }],
     ['a ready Report', ticket({ assignments: [reported('ready')] }), { stage: 'person', action: 'review' }],

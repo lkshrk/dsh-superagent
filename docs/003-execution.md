@@ -9,11 +9,11 @@ Each open Ticket has one stage, determined by what it is waiting for. Read the t
 | Stage | Condition | Panel label |
 | --- | --- | --- |
 | person / delivery | Delivering an Input to the Executor Session failed; it is retried after 2 seconds, then after a delay that doubles up to a minute, and a success, a new Assignment or the Ticket's end clears it | Input undelivered |
-| person / answer | It has an Attention | Awaiting answer |
+| person / answer | It has an Attention without a default, or one with a default whose worker ended its turn | Awaiting answer |
 | person / review | The latest Report is `ready` | Awaiting review |
 | person / blocked, failed | The latest Report is `blocked` or `failed`, and no person's message reached the Ticket since | Blocked · Failed |
 | working / queued | No Assignment, or a pending one | Queued |
-| idle | The latest Report is `waiting`, or the Assignment ended | Waiting for a Trigger |
+| idle | The latest Report is `waiting`, or the Assignment ended, and it has no Attention | Waiting for a Trigger |
 | working | Everything else | Working |
 
 A `person` stage means the Ticket cannot continue without human input. A new human message releases a `blocked` or `failed` Ticket to its Executor, so it moves to the next matching stage, usually `working`.
@@ -34,7 +34,9 @@ When a turn ends with shell jobs or subagents still running, the Ticket keeps it
 
 After each turn, background work has at most 30 minutes to finish. At that limit, shell jobs are killed and the Ticket is reported waiting. The report includes the Executor's last words and which jobs were killed or subagents remain active. Subagents are allowed to continue. The Executor reads killed-job results on its next turn.
 
-A handoff to a person frees the slot immediately and leaves the Report in effect. This applies after a `ready` Report or a question, unless another Input arrived since, and after any `blocked` or `failed` Report.
+A handoff to a person frees the slot immediately and leaves the Report in effect. This applies after a `ready` Report or a question without a default, unless another Input arrived since, and after any `blocked` or `failed` Report.
+
+A question that names a default (`default_action` with `human_action` in a `progress` Report) is not a handoff. The question is delivered, and the worker goes on with the default in the same slot, with its subagents and jobs. An answer reaches it as any person's message does. If its turn ends with nothing left running, it waits as usual, frees the slot, and the Ticket awaits the answer. A default is only for a choice that is cheap to undo, and the `ready` Report names each default nobody confirmed; both are prompt instructions the host does not check. The host adds the default to the message that asks the question. It refuses a default on a `blocked` or `failed` Report, and while a question without a default is open: that one waits until the Executor clears it.
 
 At handoff, subagents stop. Shell jobs, such as a server offered for review, may continue until the Assignment ends. They hold no slot and are exempt from the 30-minute limit, including after later turns. Their completion does not wake the Executor; it reads the results on its next turn.
 

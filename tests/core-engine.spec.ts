@@ -12,8 +12,9 @@ interface Hooks {
   emit?: (event: { type: string; data: Record<string, unknown> }) => void
   prepareTicket?: EngineOptions['prepareTicket']
   prepareResult?: EngineOptions['prepareResult']
+  prepareQuestion?: EngineOptions['prepareQuestion']
 }
-function harness(policyOverrides: Partial<Policy> = {}, { emit, prepareTicket, prepareResult }: Hooks = {}) {
+function harness(policyOverrides: Partial<Policy> = {}, { emit, prepareTicket, prepareResult, prepareQuestion }: Hooks = {}) {
   const repo = new MemoryRepositories()
   const outbox: OutboundMessage[] = []
   const withdrawn: string[] = []
@@ -43,7 +44,7 @@ function harness(policyOverrides: Partial<Policy> = {}, { emit, prepareTicket, p
     withdraw: id => { withdrawn.push(id) },
   }
   const engine = new Engine({ repo, scope, policy: () => policy, assessor, executor, outbox: queued,
-    ...emit ? { emit } : {}, ...prepareTicket ? { prepareTicket } : {}, ...prepareResult ? { prepareResult } : {}, now: () => new Date(Date.UTC(2026, 8, 23, 0, 0, clock)).toISOString() })
+    ...emit ? { emit } : {}, ...prepareTicket ? { prepareTicket } : {}, ...prepareResult ? { prepareResult } : {}, ...prepareQuestion ? { prepareQuestion } : {}, now: () => new Date(Date.UTC(2026, 8, 23, 0, 0, clock)).toISOString() })
   /** Simulate the executor starting queued assignments (unless `launch` is false) and delivering pending ticket inputs. */
   function settle({ launch = true } = {}) {
     for (;;) {
@@ -793,6 +794,56 @@ describe('worker reports', () => {
     const cleared = h.engine.report(ticketId, { state: 'progress', summary: 'answered', question: null })
     expect(cleared).not.toHaveProperty('attention')
     expect(h.withdrawn).toEqual([key('attention-reply', asked.attention!.id), key('attention-reply', replaced.attention!.id)])
+  })
+  it('keeps a question\'s default with it, and asks again when the default changes or goes away', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const report = (extra: object) => h.engine.report(ticketId, { state: 'progress', summary: 'x', ...extra }).attention
+    const asked = report({ question: 'Mandatory?', default: 'mandatory', askedBy: '1' })!
+    expect(asked).toMatchObject({ question: 'Mandatory?', default: 'mandatory', triggerId: '1' })
+    expect(report({})).toEqual(asked)
+    expect(report({ question: 'Mandatory?', default: 'mandatory' })).toEqual(asked)
+    expect(h.withdrawn).toEqual([])
+    const changed = report({ question: 'Mandatory?', default: 'optional' })!
+    expect(changed).toMatchObject({ question: 'Mandatory?', default: 'optional' })
+    const waiting = report({ question: 'Mandatory?' })!
+    expect(waiting).not.toHaveProperty('default')
+    expect(new Set([asked.id, changed.id, waiting.id]).size).toBe(3)
+    expect(h.withdrawn).toEqual([asked, changed].map(item => key('attention-reply', item.id)))
+    expect(report({ question: null })).toBeUndefined()
+  })
+  it('refuses to replace an open question that waits with one that has a default, until it is cleared', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const report = (extra: object) => h.engine.report(ticketId, { state: 'progress', summary: 'x', ...extra }).attention
+    const waiting = report({ question: 'Delete production data?' })
+    for (const question of ['Delete production data?', 'Which color?']) {
+      expect(() => report({ question, default: 'yes' })).toThrow(new UserError('defaultOverOpenQuestion'))
+      expect(h.repo.tickets.get(ticketId)!.attention).toEqual(waiting)
+    }
+    expect(h.withdrawn).toEqual([])
+    expect(report({ question: null })).toBeUndefined()
+    expect(report({ question: 'Which color?', default: 'red' })).toMatchObject({ default: 'red' })
+  })
+  it('lets the host add the default to a question for its channel, and only then', () => {
+    const h = harness({}, { prepareQuestion: (channel, text, fallback) => `${text} [${fallback}@${channel.source}]` })
+    const ticketId = accepted(h).ticketId!
+    const ask = (extra: object) => {
+      h.engine.report(ticketId, { state: 'progress', summary: 'x', question: 'Which color?', ...extra })
+      h.engine.reply({ purpose: 'attention', ticketId, question: 'Which color?', text: 'Color?' })
+      return h.outbox.at(-1)!.text
+    }
+    expect(ask({ default: 'red' })).toBe('Color? [red@chat]')
+    expect(ask({})).toBe('Color?')
+  })
+  it('refuses a default without its question or with a report that stops the work', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const report = (extra: object) => () => h.engine.report(ticketId, { state: 'progress', summary: 'x', default: 'red', ...extra })
+    expect(report({})).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ question: null })).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ state: 'blocked', question: 'Q?' })).toThrow(new UserError('defaultWithoutQuestion'))
+    expect(report({ state: 'failed', question: 'Q?' })).toThrow(new UserError('defaultWithoutQuestion'))
   })
   it('ends the ticket on a final report: dropped drops it, ready completes it unless it follows a Source\'s Thread that is open', () => {
     const outcome = (state: 'ready' | 'dropped' | 'failed', follows: boolean, closed = false) => {

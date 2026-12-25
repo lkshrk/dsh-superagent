@@ -98,8 +98,8 @@ export interface DomainEvents {
   'assignment.queued': { ticketId: string; assignmentId: string }
   'assignment.started': { ticketId: string; assignmentId: string }
   'assignment.ended': { ticketId: string; assignmentId: string; reason: string }
-  /** A worker's or the Executor's report; `asked` when it raised a new question for a person. */
-  'ticket.reported': { ticketId: string; state: ReportState; asked?: true }
+  /** A worker's or the Executor's report; `asked` when it raised a new question for a person: whether its work waits for the answer or continues with a default. */
+  'ticket.reported': { ticketId: string; state: ReportState; asked?: 'waits' | 'continues' }
   'thread.subscribed': { threadKey: string; ticketId: string }
   /** A person dropped every ticket's Subscription, or a ticket's Executor its own, for `reason`. */
   'thread.unsubscribed': { threadKey: string; ticketId: string; by: 'person' | 'executor'; reason?: string }

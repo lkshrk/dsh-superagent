@@ -123,7 +123,8 @@ export function ticketSummary(ticket: Ticket, machine: Pick<Machine, 'remoteWork
   const state = liveTicket(ticket) ? 'open' as const : 'ended' as const
   return { id: ticket.id, title: ticket.title, state, ...stage, ...note ? { note } : {},
     actions: { retry: canRetry(ticket), stop: liveTicket(ticket) }, strength: ticket.mandate.strength, ended: ticket.ended,
-    attention: ticket.attention && { ...ticket.attention, question: markdown(ticket.attention.question) },
+    attention: ticket.attention && { ...ticket.attention, question: markdown(ticket.attention.question),
+      ...ticket.attention.default ? { default: markdown(ticket.attention.default) } : {} },
       assignments: ticket.assignments.length, inputs: ticket.inputs.length, undelivered: ticket.undelivered.length,
     // Every started Assignment of a Ticket runs in its one shared worker Session.
     deliveryError: attribute(ticket.delivery?.error), sessionId: ticket.assignments.some(item => item.startedAt)
