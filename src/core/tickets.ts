@@ -400,6 +400,7 @@ export class Tickets extends EnginePart {
     const assignment: Assignment = { id: key('assignment', ticket.id, String(ticket.assignments.length)), state: 'pending', createdAt: this.now() }
     ticket.assignments.push(assignment)
     delete ticket.delivery
+    this.emit('assignment.queued', { ticketId: ticket.id, assignmentId: assignment.id })
     return assignment
   }
   private endAssignment(ticket: Ticket, assignment: Assignment, reason: string): void {

@@ -428,7 +428,7 @@ export class Sessions {
         report(this.ctx, 'info', 'dsh-superagent built the tools of %s for ticket %s splitting %s; Linear tools: %s', agent.id, ticketId, epic[0],
           linear.join(', ') || 'none yet')
       } else if (admitted.size) {
-        report(this.ctx, 'info', 'dsh-superagent built the tools of %s for Linear ticket %s; Linear tools: %s', agent.id, ticketId, linear.join(', ') || 'none yet')
+        report(this.ctx, 'info', 'dsh-superagent built the tools of %s for Linear ticket %s (%s); Linear tools: %s', agent.id, ticketId, issue?.[0] ?? 'no identifier', linear.join(', ') || 'none yet')
       }
     }
     restrict()

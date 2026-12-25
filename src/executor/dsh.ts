@@ -247,6 +247,8 @@ export class WorkerSlots {
     }
     this.starting.set(ticketId, by)
   }
+  /** Whether `ticketId` holds a starting slot. */
+  holds(ticketId: string): boolean { return this.starting.has(ticketId) }
   /** Releases `ticketId`'s starting slot once its worker session is running or the launch/wake attempt has ended. */
   free(ticketId: string): void { this.starting.delete(ticketId) }
 }
@@ -550,6 +552,8 @@ export class DshExecutor implements Executor {
     if (!runningAssignment(ticket)) return false
     return this.host.context.agents.get(workerSessionId(ticket.id) as SessionId)?.status === 'running' || this.settling.has(ticket.id)
   }
+  /** Whether a ticket holds a worker slot, also while its launch or wake starts. */
+  holdsSlot(ticket: Ticket): boolean { return this.running(ticket) || this.slots.holds(ticket.id) }
   /** Marks a ticket failed after its launch fails; the ticket waits until new human input or an explicit retry arrives. */
   private launchFailed(ticketId: string, assignmentId: string, error: unknown): void {
     const ticket = this.host.store.tickets.get(ticketId)
