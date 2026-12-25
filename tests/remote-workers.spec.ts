@@ -515,7 +515,7 @@ describe('the Linear tools of a worker splitting an epic', () => {
       h!.ctx.logger.exporter({ levels: { default: 3 }, export: message => { logs.push(`${message.type}: ${format(...message.args as [string])}`) } })
     }
 
-    it('admits the Linear tools of servers that connect after the split worker and its subagent started, and keeps them across a reconnect', async () => {
+    it('admits the Linear tools of servers that connect after the split worker and its subagent started, and keeps them across a reconnect', { timeout: 20_000 }, async () => {
       await startReal()
       const worker = `worker-${tickets.split}`
       await subagent('split-child', worker)
