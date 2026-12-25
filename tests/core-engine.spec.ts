@@ -1071,10 +1071,14 @@ describe('replies', () => {
     const attention = h.repo.tickets.get(ticketId)!.attention!
     expect(h.engine.reply({ purpose: 'attention', ticketId, question: 'Which color?', text: 'Which color?' }).id).toBe(key('attention-reply', attention.id))
     // A question goes where the message that raised it was written.
-    expect(h.outbox.at(-1)!.channel).toEqual(asked.channel)
+    expect(h.outbox.at(-1)).toMatchObject({ channel: asked.channel, question: 'waits' })
+    h.engine.report(ticketId, { state: 'progress', summary: 'asking', question: 'Which size?', default: 'large' })
+    h.engine.reply({ purpose: 'attention', ticketId, question: 'Which size?', text: 'Large, unless you say otherwise.' })
+    expect(h.outbox.at(-1)).toMatchObject({ question: 'continues' })
     h.engine.report(ticketId, { state: 'ready', summary: 'Done' })
     expect(h.engine.reply({ purpose: 'result', ticketId, text: 'Done' })).toMatchObject({ status: 'pending' })
     expect(h.outbox.at(-1)!.channel).toEqual(trigger('1').channel)
+    expect(h.outbox.at(-1)).not.toHaveProperty('question')
   })
   it('lets the host rewrite a result for its channel, keeping the id of the text the orchestrator sent', () => {
     const h = harness({}, { prepareResult: (ticket, channel, text) => `${text} [${ticket.id}@${channel.source}]` })

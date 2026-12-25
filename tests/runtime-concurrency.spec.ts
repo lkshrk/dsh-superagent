@@ -105,6 +105,26 @@ it('runs prepare commands in the background, side by side, while accepts, intake
   expect(h.runtime.store.tickets.list().map(ticket => ticket.assignments.at(-1)!.state)).toEqual(['running', 'running'])
 })
 
+it('lists for a Source the tickets whose launch waits for a slot, next to start first, without the one that prepares', async () => {
+  const settings = h.runtime.store.settings()
+  h.runtime.store.saveSettings({ ...settings, executor: { ...settings.executor, maxWorkers: 1, prepare: 'make worktree' } })
+  const prepare = deferred()
+  h.hooks.prepare = prepare.promise
+  const ids: string[] = []
+  for (const id of ['1', '2', '3']) {
+    const trigger = feishu(id, '@bot 修一下')
+    h.runtime.receive(trigger); await h.runtime.pump()
+    await h.route({ kind: 'accept', trigger_id: trigger.id, title: 'fix', worktree_name: `fix-${id}`, acknowledgement: '收到。' })
+    ids.push(h.runtime.store.tickets.list().find(ticket => ticket.origin.triggerId === trigger.id)!.id)
+  }
+  await waitUntil(() => h.subprocess.spawn.mock.calls.some(([spec]) => spec.argv[0] === 'sh'))
+  const queue = () => h.runtime.context({ kind: 'github', health: ['github'] }).tickets.queue!()
+  expect(queue()).toEqual(ids.slice(1))
+  h.runtime.engine.stopTicket(ids[1]!)
+  expect(queue()).toEqual([ids[2]])
+  prepare.resolve(); await h.runtime.idle()
+})
+
 it('keeps a launch that a pause cut short queued, and finishes it once processing resumes', async () => {
   const settings = h.runtime.store.settings()
   h.runtime.store.saveSettings({ ...settings, executor: { ...settings.executor, prepare: 'make worktree' } })

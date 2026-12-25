@@ -13,9 +13,10 @@ type Status = Pick<z.infer<typeof StatusSchema>, 'context' | 'state'>
 export interface CiSnapshot { head: string; checks: Check[]; statuses: Status[] }
 /** Check conclusions and status states that count as failures; `success`, `neutral`, `skipped`, and `stale` do not. */
 const FAILING = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure', 'error'])
-export function ciCounts(snapshot: CiSnapshot): { failed: number; running: number } {
+export function ciCounts(snapshot: CiSnapshot): { total: number; failed: number; running: number } {
   const statuses = snapshot.statuses ?? []
   return {
+    total: snapshot.checks.length + statuses.length,
     failed: snapshot.checks.filter(check => FAILING.has(check.conclusion ?? '')).length + statuses.filter(status => FAILING.has(status.state)).length,
     running: snapshot.checks.filter(check => check.status !== 'completed').length + statuses.filter(status => status.state === 'pending').length,
   }

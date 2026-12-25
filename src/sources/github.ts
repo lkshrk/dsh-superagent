@@ -553,6 +553,7 @@ async function pollChecks(ctx: SourceContext, round: Round, target: Target, pr: 
   const id = idOf(target)
   const snapshot = await pullChecks(scoped(ctx, round, repository), pr.head.sha, round.tally)
   const fingerprint = key(JSON.stringify(snapshot))
+  ctx.threads.patch(`github:${id}`, { checks: { head: snapshot.head, ...ciCounts(snapshot) } })
   const previous = ctx.state.get(KV.github.ci(id))
   if (previous?.fingerprint === fingerprint) return
   const revision = previous ? previous.revision + 1 : 0

@@ -21,6 +21,8 @@ export interface SourceContextDeps {
   configured(): boolean
   /** The host's HealthBoard entries as they stand now. */
   health(): Readonly<Record<string, Health>>
+  /** Ids of the tickets whose launch waits for a worker slot, next to start first. */
+  queue(): string[]
   /** Setup problem whose `place` matches the Source kind receives it on `context.problem`. */
   readonly setupProblem?: SetupProblem | undefined
   /** Why setup found no Feishu bot even though the Feishu Source names a CLI. */
@@ -68,6 +70,7 @@ export function sourceContextOf(deps: SourceContextDeps, kind: { kind: string; h
         const last = items.at(-1)?.ticket
         return { items, next: last ? { at: last.updatedAt, id: last.id } : after }
       },
+      queue: () => deps.queue(),
       bindThread: (id, thread, own) => { deps.engine.bindThread(id, thread, own) },
       attachThread: (id, thread) => { deps.engine.attachThread(id, thread) },
       threadClosed: (thread, outcome, at) => { deps.engine.threadClosed(thread, outcome, at) },
