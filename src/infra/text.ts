@@ -16,7 +16,6 @@ export function checkedImText(text: string): string {
 }
 /** A question for a person followed by its default, which is cut where the message has a word limit. */
 export function questionText(limited: boolean, text: string, fallback: string): string {
-  if (text.toLowerCase().includes(fallback.toLowerCase())) return text
   const end = limited ? [...words.segment(fallback)].filter(segment => segment.isWordLike)[NOTE_WORDS]?.index : undefined
   const shown = end === undefined ? fallback : `${fallback.slice(0, end).trimEnd()}…`
   return `${text}\n\n${/\p{Script=Han}/u.test(text) ? '除非另有说明，我会先这样做：' : 'Unless told otherwise, I go on with this: '}${shown}`
