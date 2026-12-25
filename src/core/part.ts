@@ -15,6 +15,8 @@ export interface EngineOptions {
   prepareTicket?: (ticket: Ticket, outcome: Extract<AssessmentOutcome, { kind: 'accept' }>) => Ticket
   /** Rewrites a ticket's result for the Channel it goes to; the message keeps the id of the text it was asked to send. */
   prepareResult?: (ticket: Ticket, channel: ChannelRef, text: string) => string
+  /** Adds the default of a question to the message that asks it. */
+  prepareQuestion?: (channel: ChannelRef, text: string, fallback: string) => string
   now?: () => string
   emit?: (event: DomainEvent) => void
 }

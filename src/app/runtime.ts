@@ -21,7 +21,7 @@ import { SourceRegistry } from '../sources/registry.ts'
 import { Commands } from '../infra/commands.ts'
 import type { Deployment, Machine } from '../deployment.ts'
 import { environmentOf, executionRoot, ticketEnvironment, type Variable } from './execution-environment.ts'
-import { sameName } from '../infra/text.ts'
+import { questionText, sameName } from '../infra/text.ts'
 import type { SetupProblem } from '../setup.ts'
 import { DshExecutor, sourceTrigger, triggerMessage, workerSessionId } from '../executor/dsh.ts'
 import { ticketCard } from './cards.ts'
@@ -148,7 +148,8 @@ export class Runtime extends Service implements SourceHost {
       const ticketLog = this.ticketLog = new TicketLog({ context: ctx, store, executor, repository: () => setup.deployment.repository })
       const policy = () => settingsPolicy(store.settings(), sources)
       const engine = this.engine = new Engine({ repo: store, scope: sources, policy, assessor, executor,
-        outbox, prepareTicket: (ticket, outcome) => executor.prepare(ticket, outcome), prepareResult: resultText, emit: event => {
+        outbox, prepareTicket: (ticket, outcome) => executor.prepare(ticket, outcome), prepareResult: resultText,
+        prepareQuestion: (channel, text, fallback) => questionText(channel.source === 'feishu', text, fallback), emit: event => {
           ticketLog.event(event)
           // Notify the main Session only about domain events it did not initiate itself.
           const notice = this.quiet ? undefined : eventNotice(event, id => store.tickets.get(id))
