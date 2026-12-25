@@ -133,11 +133,11 @@ const imageUploadOnly = (issue: readonly string[]) => ({ name, arguments: input 
   if (target !== undefined && !(isRecord(target) && names(issue, target.id))) return `An upload may name only ${issue[0] ?? 'the ticket\'s issue'} as its issue; omit issue otherwise`
   return undefined
 }
-/** The fields of `CreateIssue` that `save_issue` had as well; the others share, subscribe or file requests elsewhere. */
-const CREATE_FIELDS = new Set(['title', 'description', 'team', 'parent', 'project', 'milestone', 'cycle', 'labels', 'priority', 'state', 'assignee', 'delegate',
+/** The fields of `CreateIssue` a new sub-issue may set, as the gateway's guard allows. */
+const CREATE_FIELDS = new Set(['title', 'description', 'team', 'parent', 'project', 'milestone', 'cycle', 'labels', 'priority',
   'estimate', 'dueDate', 'links', 'relationships'])
 /** The relations a new sub-issue may have; the others change an issue that exists. */
-const CREATE_RELATIONS = new Set(['isRelatedTo', 'isBlocking', 'isBlockedBy', 'isDuplicateOf'])
+const CREATE_RELATIONS = new Set(['isRelatedTo', 'isBlocking', 'isBlockedBy'])
 /** Lists whose entries belong to the entity read, so that selecting their fields reaches no other entity. */
 const OWN_LISTS = new Set(['comments', 'replies'])
 /** Whether a Linear field selection stays within the entity read: a nested `select` could follow a relation to any other. */
@@ -167,7 +167,7 @@ function createUnder(epic: readonly string[]) {
     const refused = `Only sub-issues of ${label} may be created`
     if (linearTool(name) === CREATE_TOOL) {
       const { parent, relationships, ...rest } = isRecord(input) ? input : {}
-      if (!isRecord(parent) || !names(epic, parent.id)) return `${refused}: pass its id as parent.id`
+      if (!isRecord(parent) || !names(epic, parent.id)) return `${refused}: pass {"id": "${epic.at(-1) ?? 'its UUID'}"} as parent`
       const field = Object.keys(rest).find(key => !CREATE_FIELDS.has(key))
       if (field) return `${field} may not be set on a new sub-issue`
       const related = relationships === undefined || Array.isArray(relationships)
