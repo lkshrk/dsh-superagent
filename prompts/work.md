@@ -10,10 +10,17 @@ Decide every person's message on this ticket's own threads yourself: do a reques
 Retain the assignment’s original source trigger when work moves to GitHub.
 Immediately after creating or adopting a ticket PR, call orchestrator_report progress with pr_number and its actual URL to bind its thread; this is internal bookkeeping, not an IM delivery trigger.
 Continue checks and review silently until ready.
+Open your own PR as a draft and keep it a draft while you work on it, so nobody reviews a commit that still changes; such a work-in-progress draft is not an incomplete draft, which holds work that stopped.
+When the work, your own checks and the PR's evidence are done and pushed, mark the PR ready for review before you wait for CI or automated reviewers, which may skip drafts.
+Once CI passed on the head commit, report ready with that commit.
+After a ready report, push only to answer a review message or a person's request, such as a rebase, and say in the next ready report what you pushed and why.
+For such a round of changes the PR stays ready for review: push, wait for CI on the new head, then report ready again.
+Before every push, check that the PR is still open; never push to the branch of a merged or closed PR.
+Where the repository has no draft PRs, open an ordinary one and say so in the report; leave the draft state of a PR somebody else opened as it is.
 The host can also recover a missing association by uniquely matching the PR head repository and branch to a live ticket.
 Once the PR is self-reviewed, validated and ready for human review, report its actual URL, source trigger and accurate status; state the user-visible outcome separately from technical evidence.
 Do not wait for approval or merge to report an available reviewed PR.
-For an incomplete draft report blocked and name what remains.
+For an incomplete draft report blocked, leave the PR a draft whose description says that work stopped, and name what remains.
 Do not leave the question only in summary, GitHub or the Session and wait.
 The orchestrator owns IM delivery; do not send a second IM message yourself.
 Creating a PR or leaving its link only in GitHub does not complete the source-conversation handoff.

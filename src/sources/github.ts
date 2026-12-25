@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { key, type Thread } from '../core/index.ts'
 import { sameName } from '../infra/text.ts'
-import { GithubAccountsSchema } from '../deployment.ts'
+import { GithubAccountsSchema, REPOSITORY } from '../deployment.ts'
 import { CliError, validItems, type Commands, type Tally } from '../infra/commands.ts'
 import type { Deployment } from '../deployment.ts'
 import { ciCounts, ciFact, ciFailures, ciSummary, githubThreadContext, pullChecks } from './github-read.ts'
@@ -23,13 +23,25 @@ const NotificationSchema = z.looseObject({
   repository: z.looseObject({ full_name: z.string() }), subject: z.looseObject({ url: z.string().nullish() }),
 })
 
+/** The line that begins the agent's GitHub messages in a repository no `messageLines` row names. */
+const DEFAULT_MESSAGE_LINE = 'This is by an automated agent, not a human.'
+const MessageLinesSchema = z.array(z.object({ repository: z.string().trim().regex(REPOSITORY, 'owner/name'),
+  line: z.string().trim().max(200).regex(/^[^\r\n]*$/, 'one line').default('') }).strict())
+  .refine(rows => new Set(rows.map(row => row.repository.toLowerCase())).size === rows.length, 'one line per repository')
 const GithubConfigSchema = GithubAccountsSchema.extend({ pollSeconds: z.number().int().min(60).max(3600).default(60),
   failuresBeforeError: z.number().int().min(1).max(20).default(3),
   observeIssues: z.boolean().default(false), observePulls: z.boolean().default(false), observeComments: z.boolean().default(false),
-  observeCi: z.boolean().default(false), notifications: z.boolean().default(true) }).strict()
+  observeCi: z.boolean().default(false), notifications: z.boolean().default(true), messageLines: MessageLinesSchema.optional() }).strict()
 export type GithubConfig = z.infer<typeof GithubConfigSchema>
 const OBSERVED = { issues: 'observeIssues', pulls: 'observePulls', comments: 'observeComments', ci: 'observeCi' } as const
 type Scope = keyof typeof OBSERVED
+const messageLine = (config: GithubConfig, repository: string): string =>
+  config.messageLines?.find(row => sameName(row.repository, repository))?.line ?? DEFAULT_MESSAGE_LINE
+/** One line when every repository has the same, as for the main Session, which serves all of them; else each after its repository. */
+function messageLines(config: GithubConfig, repositories: readonly string[]): string {
+  const lines = repositories.map(repository => messageLine(config, repository))
+  return new Set(lines).size > 1 ? repositories.map((repository, index) => `${repository}: ${lines[index] || '(none)'}`).join(' | ') : lines[0] ?? ''
+}
 function scopeOf(meta: Record<string, unknown>): Scope | undefined {
   if (meta.ci === true) return typeof meta.branch === 'string' ? 'ci' : undefined
   if (meta.kind === 'issue') return 'issues'
@@ -57,6 +69,10 @@ export const githubKind: SourceKind<GithubConfig> = {
       hint: { zh: '关闭后不读 GitHub 通知，只靠下面的接收开关和订阅的讨论。GitHub App 的安装令牌读不了通知，用它时关闭。', en: 'When off, GitHub notifications are not read, and only the receive switches below and subscribed discussions bring work in. GitHub App installation tokens cannot read notifications; switch this off for them.' } },
     { key: 'pollSeconds', type: 'number', advanced: true, min: 60, max: 3600, label: { zh: '轮询间隔 / 秒', en: 'Polling interval / seconds' }, hint: { zh: 'GitHub 要求更长间隔时以 GitHub 为准。', en: 'A longer interval requested by GitHub wins.' } },
     { key: 'failuresBeforeError', type: 'number', advanced: true, min: 1, max: 20, label: { zh: '连续失败几次后报告异常', en: 'Failed polls before reporting an error' }, hint: { zh: '单次网络中断会在下一次轮询时自动重试，不必报告。', en: 'A single network interruption is retried on the next poll and need not be reported.' } },
+    { key: 'messageLines', type: 'rows', advanced: true, label: { zh: 'GitHub 消息的首行', en: 'First line of GitHub messages' },
+      hint: { zh: `智能体在这个仓库发的评论、回复和 PR 描述以这一行开头。留空则不加首行；没有列出的仓库用“${DEFAULT_MESSAGE_LINE}”。`, en: `Begins the agent's comments, replies and PR descriptions in that repository. Leave it empty for no such line; a repository not listed uses "${DEFAULT_MESSAGE_LINE}"` },
+      columns: [{ key: 'repository', type: 'text', label: { zh: '仓库', en: 'Repository' }, pattern: '[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+' },
+        { key: 'line', type: 'text', optional: true, label: { zh: '首行', en: 'First line' } }] },
     { key: 'observeIssues', type: 'switch', label: { zh: '接收仓库里的新 Issue', en: 'Receive new Issues in the repository' },
       hint: { zh: '打开后，没有 @ 智能体的新 Issue 也会收到，由策略的接收表决定是否成为候选。从打开的时候开始，不读以前的。', en: 'New Issues that do not mention the agent are received too, and the Policy\'s admission table decides whether they become candidates. Starts when switched on; earlier ones are not read.' } },
     { key: 'observePulls', type: 'switch', label: { zh: '接收仓库里的新 PR', en: 'Receive new pull requests in the repository' },
@@ -115,12 +131,14 @@ export const githubKind: SourceKind<GithubConfig> = {
       { key: 'DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL', description: { zh: '智能体账号的提交邮箱。这里的 git 没有身份：按提示词写明的作者提交，没有写明时用智能体账号和这个邮箱', en: 'Commit email of the agent\'s account. git has no identity here: commit as the author these instructions name, or as the agent\'s account with this email when they name none' } },
       { key: 'DSH_SUPERAGENT_GITHUB_NUMBER', description: { zh: '接下工单的 Issue 或 PR 编号；工单不是从 GitHub 来的时为空', en: 'Number of the Issue or PR that started the ticket; empty when the ticket did not start on GitHub' } },
       { key: 'DSH_SUPERAGENT_GITHUB_PR_HEAD', description: { zh: '接下工单的 PR 的 head 引用 refs/pull/<编号>/head；不是 PR 时为空', en: 'Head ref refs/pull/<number>/head of the PR that started the ticket; empty when it was not a PR' } },
+      { key: 'DSH_SUPERAGENT_GITHUB_MESSAGE_LINE', description: { zh: '在工单仓库里发的每条 GitHub 消息的首行；为空时不加。没有工单且各仓库不同时，按“仓库: 首行”列出', en: 'The line that begins every GitHub message in the ticket\'s repository; empty for none. Without a ticket, repositories that differ are listed as <repository>: <line>' } },
     ],
-    values: ({ deployment, trigger, ticket }) => {
+    values: ({ deployment, config, trigger, ticket }) => {
       const number = trigger?.threads[0]?.source === SOURCE ? Number(trigger.meta.number) || 0 : 0
       const repository = ticket?.repository ?? (trigger && qualifier(trigger.meta)) ?? deployment.repository
       return { DSH_SUPERAGENT_GITHUB_REPOSITORY: repository, DSH_SUPERAGENT_GITHUB_ACCOUNT: deployment.github.login, DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL: deployment.github.noreply, DSH_SUPERAGENT_GITHUB_NUMBER: number ? String(number) : '',
-        DSH_SUPERAGENT_GITHUB_PR_HEAD: number && trigger?.meta.isPr === true ? `refs/pull/${number}/head` : '' }
+        DSH_SUPERAGENT_GITHUB_PR_HEAD: number && trigger?.meta.isPr === true ? `refs/pull/${number}/head` : '',
+        DSH_SUPERAGENT_GITHUB_MESSAGE_LINE: messageLines(config, ticket || trigger ? [repository] : deployment.repositories) }
     },
   },
   facts: (deployment): Record<string, Localized | string> => deployment ? {

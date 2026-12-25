@@ -59,7 +59,7 @@ export function machineOf(config: DeploymentConfig): Machine {
   return { stateDir, promptMaxChars, admissionContextMaxPages, admissionContextTimeoutMs, remoteWorkers, repositoryWorkspaces, authenticatedPanel, ...managed ? { managed: managed.data } : {} }
 }
 
-const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 export const GithubAccountsSchema = z.object({
   repository: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
   repositories: z.preprocess(value => Array.isArray(value) ? value.map(item => typeof item === 'string' ? { repository: item } : item) : value,
