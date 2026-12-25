@@ -548,8 +548,8 @@ describe('the Linear tools of a worker splitting an epic', () => {
       expect(logs).toContain(`info: dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592; Linear tools: ${LITELLM.slice(0, 6).join(', ')}`)
       const plainLines = stderr.filter(line => line.includes(`worker-${tickets.plain}`))
       expect([plainLines[0], plainLines.at(-1)]).toEqual([
-        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain}; Linear tools: none yet\n`,
-        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain}; Linear tools: ${ownReads.join(', ')}\n`])
+        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: none yet\n`,
+        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: ${ownReads.join(', ')}\n`])
       expect(stderr.filter(line => line.includes(`worker-${tickets.github}`))).toEqual([])
       expect(stderr).toContain(`dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592; Linear tools: ${LITELLM.slice(0, 6).join(', ')}\n`)
     })
@@ -570,8 +570,8 @@ describe('the Linear tools of a worker splitting an epic', () => {
         expect(reason(id, upload!, { filename: 'shot.png', contentType: 'image/png', size: 2048 })).toBe(denied(upload!))
       }
       const plainTools = [LITELLM[0], LITELLM[2], upload].join(', ')
-      expect(logs).toContain(`info: dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain}; Linear tools: ${plainTools}`)
-      expect(stderr).toContain(`dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain}; Linear tools: ${plainTools}\n`)
+      expect(logs).toContain(`info: dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: ${plainTools}`)
+      expect(stderr).toContain(`dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: ${plainTools}\n`)
     })
 
     it('admits get_document for linked documents to a Linear worker that does not split and its subagent, and to no other Session', async () => {
@@ -593,8 +593,8 @@ describe('the Linear tools of a worker splitting an epic', () => {
       }
       expect(reason(`worker-${tickets.endedDocs}`, get, { id: DOC })).toBe('Ticket ended; new work needs a new authorized ticket')
       const tools = [LITELLM[0], LITELLM[2], get].join(', ')
-      expect(logs).toContain(`info: dsh-superagent built the tools of ${docs} for Linear ticket ${tickets.docs}; Linear tools: ${tools}`)
-      expect(stderr).toContain(`dsh-superagent built the tools of ${docs} for Linear ticket ${tickets.docs}; Linear tools: ${tools}\n`)
+      expect(logs).toContain(`info: dsh-superagent built the tools of ${docs} for Linear ticket ${tickets.docs} (ROU-592); Linear tools: ${tools}`)
+      expect(stderr).toContain(`dsh-superagent built the tools of ${docs} for Linear ticket ${tickets.docs} (ROU-592); Linear tools: ${tools}\n`)
     })
 
     it('admits Linear tools by their bare and linear_app- names only, refusing another server\'s prefix', async () => {

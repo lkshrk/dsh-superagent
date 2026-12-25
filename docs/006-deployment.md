@@ -341,6 +341,19 @@ On the dsh-yawn side:
 - **`GITHUB_TOKEN`.** Store the agent account's token in dsh-yawn's secret store, scoped to that repository's URL. Sandboxes receive it: `gh` reads it, and git uses it through dsh-yawn's credential helper.
 - **Agent CLI.** The GitHub Source's agent CLI runs on the control plane, for setup, polling and replies. It must be an absolute path to a `gh` wrapper that signs in as the agent account, for example by exporting `GH_TOKEN` from a mounted secret file before running `gh`, since setup removes `GH_TOKEN` and `GITHUB_TOKEN` from its environment.
 
+### Following a worker in the log
+
+The control plane's container log names each ticket by its Linear issue, or its GitHub Issue or pull request, and by the ticket id, whose first 12 characters end the worker's branch name. It never holds the text of a message, question, command or result.
+
+| Line | When |
+| --- | --- |
+| `ticket CIV-392 (<id>) in <repository> is queued` · `started` · `asks a person a question` · `handed back: ready` (or `blocked`, `failed`) · `waits for a message` · `ended: <outcome>` | At once, each followed by `load:` with the running and queued tickets of every repository |
+| `ticket CIV-392 (<id>) in <repository> runs in sandbox <name>` | After the worker's first tool call that needed its sandbox, and when it gets another one. On Kubernetes the pod has the sandbox's name |
+| `ticket CIV-392 (<id>): <stage>; last tool call 3m20s ago; running bash; background jobs: 1; sandbox <name>` | Every 5 minutes for each ticket that holds a worker slot; its subagents' tool calls count too |
+| `load: <repository> 3 running, 2 queued` | Every 5 minutes while a ticket runs or is queued |
+
+`running no tool` with an old last tool call means the model is working, or its background jobs are.
+
 ## Try it
 
 From an allowed GitHub account, open an Issue or post a comment containing `@<agent login> <request>`. Within a polling interval (one minute by default), Overview should show a Ticket. The agent acknowledges the request, works in its own Session and directory, and delivers in the original conversation. For Feishu, mention the bot in a configured chat.
