@@ -448,6 +448,25 @@ describe('a worker whose work runs in the background', () => {
     expect(stored.undelivered).toEqual([])
     expect(h.subagents.live(child)).toBe(true)
   })
+  it.each([
+    ['continues while the worker goes on', 'continues', false, false],
+    ['waits once the worker ended its turn before the main Session asked', 'waits', true, false],
+    ['waits once the worker ended its turn while the message was held', 'waits', true, true],
+  ])('sends a question with a default as one that %s', async (_name, question, ends, held) => {
+    const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
+    const send = vi.spyOn(h.runtime.sources, 'send').mockResolvedValue('sent')
+    await h.runTool(one.sessionId, 'orchestrator_report', { state: 'progress', summary: 'Building.', human_action: 'Mandatory?', default_action: 'mandatory' })
+    const ask = () => { h.runtime.engine.reply({ purpose: 'attention', ticketId: one.ticket.id, question: 'Mandatory?', text: 'Mandatory, unless you object.' }) }
+    if (held) { await h.runtime.settings.pause(true, 'panel'); ask() }
+    if (ends) {
+      idle(one.sessionId)
+      await vi.waitFor(() => expect(latestAssignment(h.runtime.store.tickets.get(one.ticket.id)!)?.report?.state).toBe('waiting'))
+    }
+    expect(send).not.toHaveBeenCalled()
+    if (held) await h.runtime.settings.pause(false, 'panel'); else ask()
+    await h.runtime.idle()
+    expect(send.mock.calls.map(([message]) => message.question)).toEqual([question])
+  })
   it('leaves the background work of a turn a person started in the worker\'s Session after a hand-off to that turn', async () => {
     const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
     const agent = h.agents.get(one.sessionId)!
