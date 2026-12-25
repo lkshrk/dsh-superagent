@@ -90,7 +90,7 @@ const RULES: [rule: string, file: string, says: string[], gone?: string[]][] = [
     ['PR description must contain BOTH Before and After visual evidence', 'same scenario, viewport, theme and relevant UI state', 'After-only evidence is incomplete',
       'not a mockup presented as the previous implementation', 'baseline and changed revision identified', 'do not claim the UI PR is ready']],
   ['A worker uploads its screenshots with the Linear tool and reports a failed upload', 'team/delivery',
-    ['upload each capture with the Linear tool prepare_file_upload', 'A worker\'s report names only uploaded screenshots', 'when an upload fails, it names the capture and the error as missing evidence']],
+    ['upload each capture with the Linear tool PrepareFileUpload (older name: prepare_file_upload)', 'names those it calls missing', 'A worker\'s report names only uploaded screenshots', 'when an upload fails, it names the capture and the error as missing evidence']],
   ['Human attention is limited', 'team/communication', ['Human attention is limited']],
   ['Each automated reviewer gets at most three rounds per PR', 'team/communication', ['at most three review rounds per PR from each automated reviewer']],
   ['An incomplete draft is blocked, and every change is reviewed and checked', 'work', ['An incomplete draft is blocked', 'Review changes and run relevant checks']],

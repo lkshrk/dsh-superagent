@@ -544,11 +544,12 @@ describe('the Linear tools of a worker splitting an epic', () => {
       expect(mcpOf(worker)).toEqual([])
       connect(LITELLM)
       expect(mcpOf(worker)).toEqual(LITELLM.slice(0, 6))
-      expect(logs).toContain(`info: dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592; Linear tools: none yet`)
+      expect(stderr).toContain(`dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592 WITHOUT any Linear tool; the linear MCP server serves none\n`)
+      expect(logs).toContainEqual(expect.stringContaining(`warn: dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592 WITHOUT any Linear tool; `))
       expect(logs).toContain(`info: dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592; Linear tools: ${LITELLM.slice(0, 6).join(', ')}`)
       const plainLines = stderr.filter(line => line.includes(`worker-${tickets.plain}`))
       expect([plainLines[0], plainLines.at(-1)]).toEqual([
-        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: none yet\n`,
+        `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592) WITHOUT any Linear tool; the linear MCP server serves none\n`,
         `dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592); Linear tools: ${ownReads.join(', ')}\n`])
       expect(stderr.filter(line => line.includes(`worker-${tickets.github}`))).toEqual([])
       expect(stderr).toContain(`dsh-superagent built the tools of ${worker} for ticket ${tickets.split} splitting ROU-592; Linear tools: ${LITELLM.slice(0, 6).join(', ')}\n`)
@@ -621,14 +622,16 @@ describe('the Linear tools of a worker splitting an epic', () => {
       try {
         await startReal()
         const worker = `worker-${tickets.split}`
-        const warnings = () => logs.filter(line => line.startsWith('warn: ') && line.includes('still has no Linear tools'))
+        const warnings = (id = worker) => logs.filter(line => line.startsWith('warn: ') && line.includes(`worker ${id} `) && line.includes('still has no Linear tools'))
         vi.advanceTimersByTime(59_999)
         expect(warnings()).toEqual([])
         vi.advanceTimersByTime(1)
-        const warning = `dsh-superagent split worker ${worker} for ticket ${tickets.split} still has no Linear tools 60 s after it started; `
-          + 'is the linear MCP server connected?'
+        const warning = `dsh-superagent worker ${worker} for ticket ${tickets.split} still has no Linear tools 60 s after it started, so it cannot read `
+          + 'its issue or upload screenshots; the linear MCP server serves none'
         expect(warnings()).toEqual([`warn: ${warning}`])
-        expect(stderr.filter(line => line.includes('still has no Linear tools'))).toEqual([`${warning}\n`])
+        expect(stderr).toContain(`${warning}\n`)
+        expect(warnings(`worker-${tickets.plain}`)).toHaveLength(1)
+        expect(warnings(`worker-${tickets.github}`)).toEqual([])
         const recreate = async () => { await release(); await subagent(worker, undefined) }
         const release = async () => { await h!.ctx.parallel('agent/disposed', { agent: h!.agents.get(worker) } as never); h!.agents.delete(worker) }
         await recreate()
@@ -639,6 +642,94 @@ describe('the Linear tools of a worker splitting an epic', () => {
         vi.advanceTimersByTime(60_000)
         expect(warnings()).toHaveLength(1)
       } finally { vi.useRealTimers() }
+    })
+  })
+
+  describe('Linear\'s current tool names', () => {
+    const NOW = ['RetrieveEntities', 'DescribeEntityTypes', 'ListIssues', 'ListIssueLabels', 'CreateIssue', 'PrepareFileUpload', 'UpdateIssue', 'PostComment',
+      'QueryIssueActivity', 'SearchEntities', 'ListDocuments', 'CreateFile'].map(name => `mcp__linear__linear_app-${name}`)
+    const [retrieve, describeTypes, list, labels, create, upload] = NOW as [string, string, string, string, string, string]
+    const issue = (id: unknown = 'ROU-592') => ({ type: 'Issue', id }), document = (id: unknown = DOC) => ({ type: 'Document', id })
+    const NESTED = 'A nested select is allowed on comments and their replies only, as it could read other entities; select other fields with true'
+    const OWN = 'Only the Issue ROU-592 and the Documents its description links may be read: pass entities with type and id, and optionally selectByType for those types'
+    const nowOf = (id: string) => allowed(id).filter(name => name.startsWith('mcp__linear__'))
+
+    it('admits the same reads, creation and upload under the current names, beside the older ones, and nothing else', async () => {
+      await start([...UNLINKED, ...LINEAR, ...NOW])
+      await subagent('split-child', `worker-${tickets.split}`)
+      for (const id of [`worker-${tickets.split}`, 'split-child']) {
+        expect(nowOf(id)).toEqual([...LINEAR.slice(0, 6), ...NOW.slice(0, 6)])
+        expect(NOW.slice(6).map(name => call(id, name))).toEqual(NOW.slice(6).map(denied))
+      }
+      expect(nowOf(`worker-${tickets.plain}`)).toEqual([...OWN_READS, retrieve, describeTypes, upload])
+      expect([list, labels, create].map(name => call(`worker-${tickets.plain}`, name, { parent: { id: EPIC } }))).toEqual([list, labels, create].map(denied))
+      expect(nowOf(`worker-${tickets.bare}`)).toEqual([upload])
+      expect(nowOf(`worker-${tickets.github}`)).toEqual([])
+      expect(NOW.map(name => call(h!.runtime.masterId, name))).toEqual(NOW.map(denied))
+    })
+    it('lets a worker retrieve only its own issue and the documents that issue links', async () => {
+      await start([...UNLINKED, ...NOW])
+      await subagent('docs-child', `worker-${tickets.docs}`)
+      for (const id of [`worker-${tickets.docs}`, 'docs-child']) {
+        const read = (args: unknown) => call(id, retrieve, args)
+        for (const entities of [[issue()], [issue(EPIC.toUpperCase())], [document()], [document(DOC_URL)], [issue('rou-592'), document(DOC_SLUG), document(DOC_2)]]) {
+          expect(read({ entities })).toBeUndefined()
+        }
+        for (const entities of [[issue('ROU-593')], [issue(), issue('ROU-593')], [document('aaaaaaaaaaaa')], [issue(), document(`e82ea5e9-ac38-4270-92be-${DOC}`)], [issue(DOC)],
+          [document('ROU-592')], [{ type: 'Project', id: 'ROU-592' }], [{ type: 'issue', id: 'ROU-592' }], [{ id: 'ROU-592' }], ['ROU-592'], [issue([EPIC])], [], 'ROU-592', undefined]) {
+          expect(read({ entities })).toBe(OWN)
+        }
+        expect([read(undefined), read([issue()]), read({ entities: [issue()], ids: ['ROU-593'] })]).toEqual([OWN, OWN, OWN])
+      }
+      expect(call(`worker-${tickets.plain}`, retrieve, { entities: [issue()] })).toBeUndefined()
+      expect(call(`worker-${tickets.plain}`, retrieve, { entities: [document()] })).toBe(OWN)
+    })
+    it('refuses a field selection that follows a relation to another entity', async () => {
+      await start([...UNLINKED, ...NOW])
+      const read = (selectByType: unknown) => call(`worker-${tickets.docs}`, retrieve, { entities: [issue(), document()], selectByType })
+      expect(read({ Issue: { description: { grep: 'goal' }, parentIssue: true, comments: { limit: 20, select: { body: true, author: true, replies: { select: { body: true } } } } },
+        Document: { body: { offset: 0, limit: 50 } } })).toBeUndefined()
+      for (const field of ['parentIssue', 'subIssues', 'relations', 'project', 'documents', 'pullRequests']) expect(read({ Issue: { [field]: { select: { description: true } } } })).toBe(NESTED)
+      expect(read({ Issue: { comments: { select: { author: { select: { email: true } } } } } })).toBe(NESTED)
+      expect(read({ Document: { parent: { select: { description: true } } } })).toBe(NESTED)
+      expect(read({ Issue: { comments: { select: [] } } })).toBe(NESTED)
+      expect([read({ User: { email: true } }), read([])]).toEqual([OWN, OWN])
+      const split = `worker-${tickets.split}`
+      for (const name of [list, labels]) {
+        expect(call(split, name, { view: { type: 'All' }, select: { id: true } })).toBeUndefined()
+        expect(call(split, name, { view: { type: 'All' }, select: { team: { select: { documents: true } } } })).toBe(NESTED)
+      }
+    })
+    it('lets a split worker retrieve issues and teams, and create sub-issues of its epic only', async () => {
+      await start([...UNLINKED, ...NOW])
+      const id = `worker-${tickets.split}`
+      expect(call(id, retrieve, { entities: [issue('ROU-701'), { type: 'Team', id: 'ROU' }], selectByType: { Team: { issueStates: true } } })).toBeUndefined()
+      const types = 'Only entities of type Issue and Team may be read: pass entities with type and id, and optionally selectByType for those types'
+      expect(call(id, retrieve, { entities: [document()] })).toBe(types)
+      const make = (args: object) => call(id, create, { title: 'Part', ...args })
+      const parent = { id: EPIC }
+      expect(make({ parent, team: { key: 'ROU' }, relationships: [{ isBlockedBy: 'x' }] })).toBeUndefined()
+      for (const other of [{}, { parent: { id: tickets.plain } }, { parent: EPIC }, { parentId: EPIC }]) {
+        expect(make(other)).toBe('Only sub-issues of ROU-592 may be created: pass its id as parent.id')
+      }
+      expect(make({ parent, sharedWith: [] })).toBe('sharedWith may not be set on a new sub-issue')
+      for (const relationships of [[{ isDuplicatedBy: 'x' }], [{ isRelatedTo: 'x', unrelatedTo: 'x' }], {}]) {
+        expect(make({ parent, relationships })).toBe('A new sub-issue may only have the relationships isRelatedTo, isBlocking, isBlockedBy, isDuplicateOf')
+      }
+    })
+    it('lets an upload name only the worker\'s own issue', async () => {
+      await start([...UNLINKED, ...NOW])
+      const IMAGE = { filename: 'shot.png', contentType: 'image/png', size: 4096 }
+      for (const id of [`worker-${tickets.plain}`, `worker-${tickets.split}`]) {
+        expect([call(id, upload, IMAGE), call(id, upload, { ...IMAGE, issue: { id: EPIC } })]).toEqual([undefined, undefined])
+        for (const other of [{ id: 'ROU-593' }, {}, EPIC, null]) expect(call(id, upload, { ...IMAGE, issue: other })).toBe('An upload may name only ROU-592 as its issue; omit issue otherwise')
+        expect(call(id, upload, { ...IMAGE, contentType: 'application/pdf' })).toBe(UPLOAD_TYPE)
+      }
+    })
+    it('warns at the start of a worker whose Linear server serves only tools it may not use, and names them', async () => {
+      await start([...UNLINKED, 'mcp__linear__linear_app-FetchIssue'])
+      expect(stderr).toContain(`dsh-superagent built the tools of worker-${tickets.plain} for Linear ticket ${tickets.plain} (ROU-592) WITHOUT any Linear tool; `
+        + 'the linear MCP server serves only tools it may not use: mcp__linear__linear_app-FetchIssue\n')
     })
   })
 

@@ -69,10 +69,15 @@ const PANEL_ONLY_TOOLS = ['orchestrator_settings_save', 'orchestrator_prompts_sa
 /** Read-only MCP servers a worker may use with `remoteWorkers`, as tool name prefixes. */
 const WORKER_MCP_PREFIXES = ['mcp__searxng__', 'mcp__context7__']
 const workerMcp = (name: string): boolean => WORKER_MCP_PREFIXES.some(prefix => name.startsWith(prefix))
-/** The Linear MCP tools a worker splitting a Linear epic may use; `save_issue` only creates sub-issues of its epic. */
-const SPLIT_LINEAR_TOOLS = ['get_issue', 'list_issues', 'list_comments', 'list_issue_labels', 'list_issue_statuses', 'save_issue']
-/** The Linear MCP tool any worker of a Linear ticket may use, to embed screenshots in its reply. */
-const UPLOAD_LINEAR_TOOL = 'prepare_file_upload'
+/** Linear's current tool that reads entities of any type, and the one that names their fields; both also stand for the older reads. */
+const RETRIEVE_TOOL = 'RetrieveEntities'
+const RETRIEVE_TOOLS = [RETRIEVE_TOOL, 'DescribeEntityTypes']
+const CREATE_TOOL = 'CreateIssue'
+/** The Linear MCP tools a worker splitting a Linear epic may use, by older and current name; `save_issue` and `CreateIssue` only create sub-issues of its epic. */
+const SPLIT_LINEAR_TOOLS = ['get_issue', 'list_issues', 'list_comments', 'list_issue_labels', 'list_issue_statuses', 'save_issue',
+  ...RETRIEVE_TOOLS, 'ListIssues', 'ListIssueLabels', CREATE_TOOL]
+/** The Linear MCP tool any worker of a Linear ticket may use, to embed screenshots in its reply, by older and current name. */
+const UPLOAD_LINEAR_TOOLS = ['prepare_file_upload', 'PrepareFileUpload']
 /** The Linear MCP tools a worker of a Linear ticket that does not split may use to read its own issue, by the argument naming it. */
 const OWN_ISSUE_TOOLS: ReadonlyMap<string, string> = new Map([['get_issue', 'id'], ['list_comments', 'issueId']])
 /** The other parents `list_comments` takes, which an own-issue read must not name. */
@@ -109,31 +114,70 @@ function linkedDocuments(trigger: Trigger | undefined): string[] {
 function admittedLinearTools(trigger: Trigger | undefined, epic: readonly string[] | undefined, own: readonly string[] | undefined,
   documents: readonly string[]): ReadonlySet<string> {
   if (trigger?.source !== 'linear') return new Set()
-  const reads = !epic && own?.length ? [...OWN_ISSUE_TOOLS.keys(), ...documents.length ? [DOCUMENT_TOOL] : []] : []
-  return new Set([...epic ? SPLIT_LINEAR_TOOLS : [], ...reads, UPLOAD_LINEAR_TOOL])
+  const reads = !epic && own?.length ? [...OWN_ISSUE_TOOLS.keys(), ...RETRIEVE_TOOLS, ...documents.length ? [DOCUMENT_TOOL] : []] : []
+  return new Set([...epic ? SPLIT_LINEAR_TOOLS : [], ...reads, ...UPLOAD_LINEAR_TOOLS])
 }
 const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
-/** Refuses a `prepare_file_upload` call for anything but a modest image with a plain file name. */
-function imageUploadOnly({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined {
-  if (linearTool(name) !== UPLOAD_LINEAR_TOOL) return undefined
-  const { contentType, size, filename } = (input ?? {}) as { contentType?: unknown; size?: unknown; filename?: unknown }
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const names = (own: readonly string[], value: unknown): boolean => typeof value === 'string' && own.some(id => id.toLowerCase() === value.toLowerCase())
+/** Refuses an upload for anything but a modest image with a plain file name, and for another issue than `issue`. */
+const imageUploadOnly = (issue: readonly string[]) => ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
+  if (!UPLOAD_LINEAR_TOOLS.includes(linearTool(name) ?? '')) return undefined
+  const { contentType, size, filename, issue: target } = (input ?? {}) as { contentType?: unknown; size?: unknown; filename?: unknown; issue?: unknown }
   if (typeof contentType !== 'string' || !UPLOAD_TYPES.includes(contentType)) return `Only ${UPLOAD_TYPES.join(', ')} uploads are allowed`
   if (typeof size !== 'number' || !Number.isInteger(size) || size < 1 || size > UPLOAD_MAX_BYTES) return 'Upload size must be a whole number of bytes from 1 to 10 MiB'
   if (typeof filename !== 'string' || filename.trim() === '' || filename.length > 200 || /[/\\\0]/.test(filename)) {
     return 'Upload filename must be 1 to 200 characters, not only blanks, without /, \\ or NUL'
   }
+  if (target !== undefined && !(isRecord(target) && names(issue, target.id))) return `An upload may name only ${issue[0] ?? 'the ticket\'s issue'} as its issue; omit issue otherwise`
   return undefined
 }
-/** Refuses a `save_issue` call that updates an issue or creates one outside `epic`. */
+/** The fields of `CreateIssue` that `save_issue` had as well; the others share, subscribe or file requests elsewhere. */
+const CREATE_FIELDS = new Set(['title', 'description', 'team', 'parent', 'project', 'milestone', 'cycle', 'labels', 'priority', 'state', 'assignee', 'delegate',
+  'estimate', 'dueDate', 'links', 'relationships'])
+/** The relations a new sub-issue may have; the others change an issue that exists. */
+const CREATE_RELATIONS = new Set(['isRelatedTo', 'isBlocking', 'isBlockedBy', 'isDuplicateOf'])
+/** Lists whose entries belong to the entity read, so that selecting their fields reaches no other entity. */
+const OWN_LISTS = new Set(['comments', 'replies'])
+/** Whether a Linear field selection stays within the entity read: a nested `select` could follow a relation to any other. */
+function staysWithin(selection: unknown): boolean {
+  return selection === undefined || isRecord(selection) && Object.entries(selection).every(([field, value]) =>
+    !isRecord(value) || value.select === undefined || OWN_LISTS.has(field) && staysWithin(value.select))
+}
+const NESTED_SELECT = 'A nested select is allowed on comments and their replies only, as it could read other entities; select other fields with true'
+/** Refuses a `RetrieveEntities` call for an entity `readable` does not admit, and field selections that leave the entities read. */
+function retrieveOnly(readable: (type: unknown, id: unknown) => boolean, types: readonly string[], reason: string) {
+  return ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
+    const tool = linearTool(name)
+    if (tool === 'ListIssues' || tool === 'ListIssueLabels') return staysWithin((input as { select?: unknown } | undefined)?.select) ? undefined : NESTED_SELECT
+    if (tool !== RETRIEVE_TOOL) return undefined
+    const { entities, selectByType, ...rest } = isRecord(input) ? input : {}
+    if (!Array.isArray(entities) || !entities.length || Object.keys(rest).length) return reason
+    if (!entities.every(entity => isRecord(entity) && readable(entity.type, entity.id))) return reason
+    if (selectByType === undefined) return undefined
+    if (!isRecord(selectByType) || Object.keys(selectByType).some(type => !types.includes(type))) return reason
+    return Object.values(selectByType).every(staysWithin) ? undefined : NESTED_SELECT
+  }
+}
+/** Refuses a `save_issue` or `CreateIssue` call that updates an issue or creates one outside `epic`. */
 function createUnder(epic: readonly string[]) {
   const label = epic[0] ?? 'the ticket\'s epic'
   return ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
+    const refused = `Only sub-issues of ${label} may be created`
+    if (linearTool(name) === CREATE_TOOL) {
+      const { parent, relationships, ...rest } = isRecord(input) ? input : {}
+      if (!isRecord(parent) || !names(epic, parent.id)) return `${refused}: pass its id as parent.id`
+      const field = Object.keys(rest).find(key => !CREATE_FIELDS.has(key))
+      if (field) return `${field} may not be set on a new sub-issue`
+      const related = relationships === undefined || Array.isArray(relationships)
+        && relationships.every(item => isRecord(item) && Object.keys(item).every(key => CREATE_RELATIONS.has(key)))
+      return related ? undefined : `A new sub-issue may only have the relationships ${[...CREATE_RELATIONS].join(', ')}`
+    }
     if (linearTool(name) !== 'save_issue') return undefined
     const args = (input ?? {}) as { id?: unknown; parentId?: unknown }
     if (args.id !== undefined) return `Only new sub-issues of ${label} may be created; updating an issue is refused`
-    const parent = typeof args.parentId === 'string' ? args.parentId.toLowerCase() : undefined
-    return parent !== undefined && epic.some(value => value.toLowerCase() === parent) ? undefined : `Only sub-issues of ${label} may be created`
+    return names(epic, args.parentId) ? undefined : refused
   }
 }
 /** Refuses a `get_issue` or `list_comments` call that does not name `issue`. */
@@ -144,18 +188,30 @@ function ownIssueOnly(issue: readonly string[]) {
     if (field === undefined) return undefined
     const args = (input ?? {}) as Record<string, unknown>
     if (OTHER_COMMENT_PARENTS.some(parent => args[parent] !== undefined)) return reason
-    const value = args[field]
-    return typeof value === 'string' && issue.some(own => own.toLowerCase() === value.toLowerCase()) ? undefined : reason
+    return names(issue, args[field]) ? undefined : reason
   }
 }
+/** Whether `id` names one of `documents`. */
+function namesDocument(documents: readonly string[], id: unknown): boolean {
+  const named = typeof id === 'string' && !UUID_TAIL.test(id) ? DOCUMENT_REFERENCE.exec(id)?.[1]?.toLowerCase() : undefined
+  return named !== undefined && documents.includes(named)
+}
+/** The `RetrieveEntities` guard of a worker that reads its own issue and the documents that issue links. */
+function retrieveOwn(issue: readonly string[], documents: readonly string[]) {
+  const label = issue[0] ?? 'the ticket\'s issue'
+  return retrieveOnly((type, id) => type === 'Issue' ? names(issue, id) : type === 'Document' && namesDocument(documents, id), ['Issue', 'Document'],
+    `Only the Issue ${label} and the Documents its description links may be read: pass entities with type and id, and optionally selectByType for those types`)
+}
+/** The `RetrieveEntities` guard of a worker that splits an epic: any issue, as before, and teams, which hold the issue statuses. */
+const retrieveForSplit = retrieveOnly((type, id) => (type === 'Issue' || type === 'Team') && typeof id === 'string', ['Issue', 'Team'],
+  'Only entities of type Issue and Team may be read: pass entities with type and id, and optionally selectByType for those types')
 /** Refuses a `get_document` call that does not name one of `documents`, which `issue` links. */
 function linkedDocumentsOnly(issue: readonly string[], documents: readonly string[]) {
   const reason = `Only documents the description of ${issue[0] ?? 'the ticket\'s issue'} links may be read: pass such a link, or the id it ends with, as get_document's id`
   return ({ name, arguments: input }: { name: string; arguments: unknown }): string | undefined => {
     if (linearTool(name) !== DOCUMENT_TOOL) return undefined
     const { id } = (input ?? {}) as { id?: unknown }
-    const named = typeof id === 'string' && !UUID_TAIL.test(id) ? DOCUMENT_REFERENCE.exec(id)?.[1]?.toLowerCase() : undefined
-    return named !== undefined && documents.includes(named) ? undefined : reason
+    return namesDocument(documents, id) ? undefined : reason
   }
 }
 /** Refuses tools outside `allowed`, including ones a host registers on each agent, which `restrict` cannot mask. */
@@ -393,8 +449,8 @@ export class Sessions {
    * (see the executor). Read inherited tools through the parent scope, which includes the preset's tools. The global view
    * misses preset tools; the agent's own view also includes local tools such as subagent, which restrict refuses to name.
    * With `remoteWorkers`, any other tool is refused too, such as the session tools dsh-yawn registers on each agent; a ticket
-   * splitting a Linear epic also gets the split's Linear tools, any other Linear ticket's worker `get_issue` and `list_comments` on its
-   * own issue and `get_document` on the documents that issue links, and any Linear ticket's worker gets `prepare_file_upload` for images.
+   * splitting a Linear epic also gets the split's Linear tools, any other Linear ticket's worker the reads of its own issue, its comments
+   * and the documents that issue links, and any Linear ticket's worker gets the upload tool for images.
    */
   private workOnly(agent: Agent, ticketId: string, own: readonly string[] = [], worker = false): (() => void)[] {
     const store = this.host.store
@@ -409,6 +465,12 @@ export class Sessions {
     const admitted = admittedLinearTools(trigger, epic, issue, documents)
     const admittedLinear = (name: string): boolean => admitted.has(linearTool(name) ?? '')
     const mcp = (name: string): boolean => workerMcp(name) || admittedLinear(name)
+    /** What the `linear` server serves instead of the expected tools, which tells a renamed or hidden tool from a missing server. */
+    const unserved = (): string => {
+      const other = tools.getAll(parent).map(tool => tool.name).filter(name => name.startsWith('mcp__linear__'))
+      return other.length ? `the linear MCP server serves only tools it may not use: ${other.slice(0, 10).join(', ')}${other.length > 10 ? `, and ${other.length - 10} more` : ''}`
+        : 'the linear MCP server serves none'
+    }
     let mask: { key: string, linear: string[], dispose: () => void } | undefined, building = false
     // An MCP server may register its tools after this Session started, so the mask follows the registry.
     const restrict = () => {
@@ -423,33 +485,30 @@ export class Sessions {
       building = true
       try { mask = { key, linear, dispose: tools.restrict({ allow }) } } finally { building = false }
       previous?.dispose()
-      if (previous && previous.linear.join('\n') === linear.join('\n')) return
-      if (epic) {
-        report(this.ctx, 'info', 'dsh-superagent built the tools of %s for ticket %s splitting %s; Linear tools: %s', agent.id, ticketId, epic[0],
-          linear.join(', ') || 'none yet')
-      } else if (admitted.size) {
-        report(this.ctx, 'info', 'dsh-superagent built the tools of %s for Linear ticket %s (%s); Linear tools: %s', agent.id, ticketId, issue?.[0] ?? 'no identifier', linear.join(', ') || 'none yet')
-      }
+      if (previous && previous.linear.join('\n') === linear.join('\n') || !admitted.size) return
+      const subject = epic ? `ticket ${ticketId} splitting ${epic[0]}` : `Linear ticket ${ticketId} (${issue?.[0] ?? 'no identifier'})`
+      if (linear.length) report(this.ctx, 'info', 'dsh-superagent built the tools of %s for %s; Linear tools: %s', agent.id, subject, linear.join(', '))
+      else report(this.ctx, worker ? 'warn' : 'info', 'dsh-superagent built the tools of %s for %s WITHOUT any Linear tool; %s', agent.id, subject, unserved())
     }
     restrict()
     // Runs inside whoever emitted the event, so a failed rebuild keeps the previous mask instead of throwing there.
     const rebuild = () => {
       try { restrict() } catch (error) { report(this.ctx, 'warn', 'dsh-superagent could not update the tools of %s: %s', agent.id, String(error)) }
     }
-    const missing = worker && epic ? setTimeout(() => {
+    const missing = worker && admitted.size ? setTimeout(() => {
       const current = store.tickets.get(ticketId)
       if (mask?.linear.length || !current || !liveTicket(current)) return
-      report(this.ctx, 'warn', 'dsh-superagent split worker %s for ticket %s still has no Linear tools 60 s after it started; is the linear MCP server connected?',
-        agent.id, ticketId)
+      report(this.ctx, 'warn', 'dsh-superagent worker %s for ticket %s still has no Linear tools 60 s after it started, so it cannot read its issue or upload screenshots; %s',
+        agent.id, ticketId, unserved())
     }, 60_000) : undefined
     missing?.unref?.()
     return [() => { clearTimeout(missing) }, () => mask?.dispose(), agent.ctx.on('tools/change', rebuild), tools.guard(() => {
       const current = store.tickets.get(ticketId)
       return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined
     }), ...remote ? [tools.guard(onlyTools(new Set([...WORK_TOOLS, ...own]), mcp))] : [],
-    ...epic ? [tools.guard(createUnder(epic))] : [], ...!epic && issue?.length ? [tools.guard(ownIssueOnly(issue))] : [],
+    ...epic ? [tools.guard(createUnder(epic)), tools.guard(retrieveForSplit)] : [], ...!epic && issue?.length ? [tools.guard(ownIssueOnly(issue)), tools.guard(retrieveOwn(issue, documents))] : [],
     ...issue && documents.length ? [tools.guard(linkedDocumentsOnly(issue, documents))] : [],
-    ...admitted.size ? [tools.guard(imageUploadOnly)] : []]
+    ...admitted.size ? [tools.guard(imageUploadOnly(issue ?? []))] : []]
   }
   /**
    * A subagent of an Executor Session, or of one of its subagents, which runs under DSH's `standard` preset with the worker's
