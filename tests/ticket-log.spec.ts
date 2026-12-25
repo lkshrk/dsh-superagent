@@ -108,4 +108,51 @@ describe('ticket log', () => {
     expect(lines).toContain(`dsh-superagent could not read the sandbox of ticket ${id}: Error: offline`)
     expect(lines.some(line => line.includes('running no tool'))).toBe(true)
   })
+  it('logs only that the sandbox stopped being readable and that it is readable again', async () => {
+    let failing = true
+    const host = await start(async () => { if (failing) throw new Error('offline'); return { phase: 'starting' } })
+    const { id, sessionId, name } = await worker(host)
+    const { session } = host.agents.get(sessionId) as unknown as { session: object }
+    const read = async () => { result(host, session, 'a'); await new Promise(resolve => { setTimeout(resolve) }) }
+    const about = () => lines.filter(line => line.includes('read the sandbox'))
+    const broken = `dsh-superagent could not read the sandbox of ticket ${id}: Error: offline`
+    const again = `${name} in acme/widgets can read the sandbox again`
+    for (let n = 0; n < 5; n++) await read()
+    expect(about()).toEqual([broken])
+    failing = false
+    for (let n = 0; n < 5; n++) await read()
+    expect(about()).toEqual([broken, again])
+    failing = true
+    await read()
+    expect(about()).toEqual([broken, again, broken])
+  })
+  it.each(['answers', 'fails'])('stays quiet when the runtime stops before the sandbox read %s', async how => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let settle = () => { /* set by the read */ }
+    const status = vi.fn(() => new Promise((resolve, reject) => {
+      settle = () => { if (how === 'answers') resolve({ sandbox: { sandboxId: 'pool-abc' } }); else reject(new Error('offline')) }
+    }))
+    const rejected = vi.fn()
+    process.on('unhandledRejection', rejected)
+    try {
+      const host = await start(status)
+      await worker(host)
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      expect(status).toHaveBeenCalled()
+      await host.stop()
+      h = undefined
+      lines.length = 0
+      settle()
+      await new Promise(resolve => { setTimeout(resolve, 20) })
+      expect(rejected).not.toHaveBeenCalled()
+      expect(lines).toEqual([])
+    } finally { process.off('unhandledRejection', rejected) }
+  })
+  it('logs a heartbeat that failed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const host = await start()
+    vi.spyOn(host.runtime.ticketLog, 'beat').mockRejectedValue(new Error('broken'))
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(lines).toContain('dsh-superagent could not log what the workers do: Error: broken')
+  })
 })
