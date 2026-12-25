@@ -1078,6 +1078,19 @@ describe('github source', () => {
     expect(issueTrigger({ ...opened, labels: [] }, 'agent-bot').meta).not.toHaveProperty('labels')
     expect(pullTrigger(opened, 'agent-bot').meta).not.toHaveProperty('labels')
   })
+  it('gives each repository the line its GitHub messages begin with, by default that an automated agent wrote them', () => {
+    const deployment = testDeployment({ repositories: ['acme/widgets', 'other/tools', 'other/quiet'] })
+    const line = (messageLines: unknown, ticket?: { repository?: string }) => githubKind.environment!.values({ deployment, ...ticket ? { ticket } : {},
+      config: githubKind.schema.parse({ repository: 'acme/widgets', ...messageLines ? { messageLines } : {} }) }).DSH_SUPERAGENT_GITHUB_MESSAGE_LINE
+    const standard = 'This is by an automated agent, not a human.'
+    const lines = [{ repository: 'Other/Tools', line: ' Written by a bot. ' }, { repository: 'other/quiet' }]
+    expect([line(undefined), line(undefined, {}), line(lines, {})]).toEqual([standard, standard, standard])
+    expect(line(lines, { repository: 'other/tools' })).toBe('Written by a bot.')
+    expect(line(lines, { repository: 'other/quiet' })).toBe('')
+    expect(line(lines)).toBe(`acme/widgets: ${standard} | other/tools: Written by a bot. | other/quiet: (none)`)
+    for (const refused of [[{ repository: 'tools', line: 'x' }], [{ repository: 'other/tools', line: 'one\ntwo' }],
+      [{ repository: 'other/tools', line: 'x' }, { repository: 'Other/tools', line: 'y' }]]) expect(() => line(refused)).toThrow()
+  })
   it('names the ticket\'s repository to its worker, and hears a listed repository whatever the case of its name', () => {
     const deployment = testDeployment({ repositories: ['acme/widgets', 'other/tools'] })
     const config = githubKind.schema.parse({ repository: 'acme/widgets', repositories: ['other/tools'] })

@@ -71,6 +71,7 @@ The prepare command and Executor instructions receive the same execution variabl
 | `DSH_SUPERAGENT_GITHUB_REPOSITORY` | GitHub | The Ticket's repository, `owner/name`: the one its origin Trigger came from, else the one its accept named, else the Source's primary repository |
 | `DSH_SUPERAGENT_GITHUB_ACCOUNT`, `DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL` | GitHub | The agent account and its commit email |
 | `DSH_SUPERAGENT_GITHUB_NUMBER`, `DSH_SUPERAGENT_GITHUB_PR_HEAD` | GitHub | The Issue or pull request that started the Ticket, and its head ref when it is a pull request |
+| `DSH_SUPERAGENT_GITHUB_MESSAGE_LINE` | GitHub | The line that begins the agent's GitHub messages in the Ticket's repository, from the Source's `messageLines`; empty for none. For the main Session, one line, or each repository with its line when they differ |
 | `DSH_SUPERAGENT_FEISHU_BOT`, `DSH_SUPERAGENT_FEISHU_CHAT` | Feishu | The bot, and the chat that started the Ticket |
 
 Ticket-specific values come from its directory and originating Trigger. Other values come from the current deployment settings. Only the panel can change execution environment settings; text sent to the main Session cannot change the configured shell command.
@@ -94,6 +95,8 @@ Reviews without a body, such as approvals, also arrive as Triggers and can wake 
 - **Ready without a pull request:** a `ready` Report ends the Ticket as completed.
 - **Nothing to do:** an Executor that finds no work for a person to act on, such as a request that does not reproduce or is superseded, reports `dropped`. The Ticket ends without a message, unless a matched rule asks for one, and a person's later message on its Threads resumes it.
 ### Pull requests
+
+The Executor opens its pull request as a draft and marks it ready for review only for its `ready` Report, after CI passed on the head commit. After that it pushes only to answer a review message or a person's request, such as a rebase; the pull request is a draft again until the next `ready` Report. CI in the repository must therefore run on drafts too, or the Executor marks the pull request ready before CI and reports afterwards. These are prompt instructions; the host does not check them. A draft with a `blocked` Report is different: its work stopped, and its description says so.
 
 A Ticket follows the pull request it started from once its Executor reports it. It also follows each pull request opened from its branch once reported by the Executor or found by the GitHub Source. Reopened pull requests are followed again.
 

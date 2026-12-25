@@ -99,8 +99,15 @@ const RULES: [rule: string, file: string, says: string[], gone?: string[]][] = [
     ['Never merge a PR directly or enable auto-merge other than as the Delivery requirements section says, close issues or expose private Feishu content on GitHub.']],
   ['Reading context changes nothing', 'cli', ['Do not alter remote state, authorization, or configuration while reading.']],
   ['Feishu is read as the bot, never as a person', 'cli', ['Feishu uses --as bot; unavailable content does not authorize switching to the user\'s identity.']],
-  ['Every GitHub message says an automated agent wrote it', 'team/communication',
-    ['Begin every message posted on GitHub, including comments, review replies and PR descriptions, with this line: This is by an automated agent, not a human.']],
+  ['Every GitHub message begins with its repository\'s line', 'team/communication',
+    ['Begin every message posted on GitHub, including comments, review replies and PR descriptions, with the line in DSH_SUPERAGENT_GITHUB_MESSAGE_LINE'],
+    ['This is by an automated agent']],
+  ['A PR stays a draft until the hand-back, and nothing is pushed afterwards without a reason', 'work',
+    ['Open your own PR as a draft and keep it a draft while you work on it', 'Once CI passed on the head commit, mark the PR ready for review, then report ready',
+      'After a ready report, push only to answer a review message or a person\'s request', 'turn your PR back into a draft before the first push',
+      'Before every push, check that the PR is still open']],
+  ['A work-in-progress draft is told apart from an incomplete one', 'work',
+    ['such a work-in-progress draft is not an incomplete draft, which holds work that stopped', 'leave the PR a draft whose description says that work stopped']],
   ['Removed rules stay removed', '*', [], ['at most three investigation/implementation rounds', 'continue dispatch until explicitly instructed', 'page-size']],
 ]
 const textOf = (file: string) => file === '*' ? composePrompt(defaultPrompts(), 'orchestrator') + composePrompt(defaultPrompts(), 'worker')
