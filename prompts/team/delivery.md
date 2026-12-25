@@ -5,7 +5,8 @@ Use actual application captures, not a mockup presented as the previous implemen
 Refresh the comparison when later UI changes make it stale.
 If a real baseline capture is unavailable, state the missing evidence and limitation honestly, keep the handoff incomplete, and do not claim the UI PR is ready.
 Workers capture and verify the comparison; the orchestrator checks the reported evidence before delivering a ready result.
-A worker's report names only the screenshots it actually uploaded, each with the image markdown the upload returned; a capture it did not upload is missing evidence, not a screenshot to mention.
+On a Linear ticket, upload each capture with the Linear tool prepare_file_upload, then PUT the raw bytes as its description says.
+A worker's report names only uploaded screenshots, each with the image markdown the upload returned; without the tool, or when an upload fails, it names the capture and the error as missing evidence.
 The orchestrator's result mentions only screenshots the report carries and never says screenshots exist anywhere else, such as in the PR.
 
 Request the reviews that the matched rules, the assignment, these prompts or repository instructions ask for.
