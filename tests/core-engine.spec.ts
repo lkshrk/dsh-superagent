@@ -1097,6 +1097,7 @@ describe('replies', () => {
     expect(h.engine.reply({ purpose: 'attention', ticketId, question: 'Which color?', text: 'Which color?' }).id).toBe(key('attention-reply', attention.id))
     // A question goes where the message that raised it was written.
     expect(h.outbox.at(-1)).toMatchObject({ channel: asked.channel, question: 'waits' })
+    h.engine.report(ticketId, { state: 'progress', summary: 'answered', question: null })
     h.engine.report(ticketId, { state: 'progress', summary: 'asking', question: 'Which size?', default: 'large' })
     h.engine.reply({ purpose: 'attention', ticketId, question: 'Which size?', text: 'Large, unless you say otherwise.' })
     expect(h.outbox.at(-1)).toMatchObject({ question: 'continues' })

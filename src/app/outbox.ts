@@ -44,12 +44,12 @@ export class Outbox implements OutboxPort {
     // Hold later messages for the same ticket and conversation behind an earlier pending message until it exceeds the failure threshold.
     if (store.receipts.behind(id, FAILURES_BEFORE_ERROR)) throw new Later('An earlier message of this ticket to this conversation waits')
     if (!sources.channelAllowed(receipt.channel)) { store.receipts.settle(receipt, 'channelIgnored'); return }
-    // A permanently unreachable target (such as a recalled message or deleted Issue) settles as `channelGone` so its receipt prevents retries.
-    // The worker may have ended its turn since the question was raised, and then waits for the answer despite its default.
+    // The worker may have ended its turn since it asked, and then waits despite its default; an undelivered input alone does not stop it.
     const ticket = receipt.question === 'continues' && receipt.ticketId ? store.tickets.get(receipt.ticketId) : undefined
-    const waits = ticket && ticketStage(ticket).stage === 'person'
+    const waits = ticket && ticketStage({ ...ticket, delivery: undefined }).stage === 'person'
     const result = await sources.send(waits ? { ...receipt, question: 'waits' } : receipt, commands)
     if (result === 'waiting') throw new Later('The Source is not installed')
+    // A permanently unreachable target (such as a recalled message or deleted Issue) settles as `channelGone` so its receipt prevents retries.
     store.receipts.settle(receipt, result === 'gone' ? 'channelGone' : 'sent')
   }
 }

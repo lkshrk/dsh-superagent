@@ -450,9 +450,11 @@ describe('a worker whose work runs in the background', () => {
   })
   it.each([
     ['continues while the worker goes on', 'continues', false, false],
+    ['continues while the worker goes on after an input could not be delivered', 'continues', false, false, true],
     ['waits once the worker ended its turn before the main Session asked', 'waits', true, false],
     ['waits once the worker ended its turn while the message was held', 'waits', true, true],
-  ])('sends a question with a default as one that %s', async (_name, question, ends, held) => {
+    ['waits once the worker ended its turn, also after an input could not be delivered', 'waits', true, true, true],
+  ])('sends a question with a default as one that %s', async (_name, question, ends, held, undelivered = false) => {
     const one = await h.acceptedTicket(feishu('1', '@bot 修一'))
     const send = vi.spyOn(h.runtime.sources, 'send').mockResolvedValue('sent')
     await h.runTool(one.sessionId, 'orchestrator_report', { state: 'progress', summary: 'Building.', human_action: 'Mandatory?', default_action: 'mandatory' })
@@ -462,6 +464,7 @@ describe('a worker whose work runs in the background', () => {
       idle(one.sessionId)
       await vi.waitFor(() => expect(latestAssignment(h.runtime.store.tickets.get(one.ticket.id)!)?.report?.state).toBe('waiting'))
     }
+    if (undelivered) h.runtime.store.tickets.save({ ...h.runtime.store.tickets.get(one.ticket.id)!, delivery: { error: 'offline', at: '2026-12-25T00:00:00Z' } })
     expect(send).not.toHaveBeenCalled()
     if (held) await h.runtime.settings.pause(false, 'panel'); else ask()
     await h.runtime.idle()
