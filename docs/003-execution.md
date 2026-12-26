@@ -98,7 +98,7 @@ Reviews without a body, such as approvals, also arrive as Triggers and can wake 
 - **Nothing to do:** an Executor that finds no work for a person to act on, such as a request that does not reproduce or is superseded, reports `dropped`. The Ticket ends without a message, unless a matched rule asks for one, and a person's later message on its Threads resumes it.
 ### Pull requests
 
-The Executor opens its pull request as a draft and marks it ready for review once the work and its own checks are done and pushed. Only then does it wait for CI and automated reviewers, which may skip drafts, and it sends its `ready` Report once CI passed on the head commit. After that it pushes only to answer a review message or a person's request, such as a rebase; the pull request stays ready for review, and the next `ready` Report follows once CI passed on the new head. These are prompt instructions; the host does not check them. A draft with a `blocked` Report is different: its work stopped, and its description says so.
+The Executor opens its pull request as a draft and keeps it one until CI passed. Once the work and its own checks are done, it rebases onto the base branch once and checks that GitHub reports the pull request mergeable; after that it rebases only on a reported conflict, for a CI fault since fixed on the base branch or when a person asks, because each push restarts CI and moves the commit under review. Once CI passed on the head commit, it marks the pull request ready for review, waits for automated reviewers that skip drafts, and sends its `ready` Report. Where CI skips drafts, it marks the pull request ready before it waits for CI. After that it pushes only to answer a review message or a person's request, such as a rebase; the pull request stays ready for review, and the next `ready` Report follows once CI passed on the new head. These are prompt instructions; the host does not check them. A draft with a `blocked` Report is different: its work stopped, and its description says so.
 
 A Ticket follows the pull request it started from once its Executor reports it. It also follows each pull request opened from its branch once reported by the Executor or found by the GitHub Source. Reopened pull requests are followed again.
 
@@ -148,7 +148,7 @@ A retry ends the current Assignment and starts a new one in the same Executor Se
 The Executor model applies only when a Session is created; an existing Session keeps its model.
 ### Restart
 
-Running Assignments end with "host restarted" and new ones start with a recovery note that tells the Executor to check its directory, git history and GitHub before repeating any outside action, oldest Ticket first.
+Running Assignments end with "host restarted" and new ones start with a recovery note that tells the Executor to check its directory, git history and GitHub before repeating any outside action, oldest Ticket first. Tickets that had started get worker slots before Tickets that never did; within each group the order stays, so with more started Tickets than slots a running one can still wait after another restart.
 
 Assignments that are waiting, ready, blocked or failed stay as they are, unless an Input reached them after that Report, in which case they start again too.
 

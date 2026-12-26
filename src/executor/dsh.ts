@@ -76,7 +76,7 @@ export interface ExecutorHost {
     | 'assignmentInterrupted'>
   readonly store: Pick<Store, 'tickets' | 'triggers' | 'set' | 'settings' | 'atomic' | 'afterCommit'>
   /** Durable effect queue through which launches and input deliveries run. */
-  readonly effects: Pick<Effects, 'enqueue' | 'handle' | 'queued'>
+  readonly effects: Pick<Effects, 'enqueue' | 'cancel' | 'handle' | 'queued'>
   /** The `worker` health entry, which reports whether background worker event handling failed. */
   readonly health: HealthEntry
   readonly machine: Pick<Machine, 'stateDir' | 'remoteWorkers' | 'repositoryWorkspaces'>
@@ -678,7 +678,7 @@ export class DshExecutor implements Executor {
   /**
    * Reconciles running and pending assignments across open tickets after a host restart: notifies Engine of interrupted
    * running assignments and re-queues pending launches (which earlier versions may have kept outside the effect queue),
-   * while failed launches (`waitsForPerson`) wait for a person's message or a retry.
+   * while failed launches (`waitsForPerson`) wait for a person's message or a retry. Tickets that had started launch first.
    */
   resume(): void {
     // Launch pending tickets oldest first (in acceptance order).
@@ -692,6 +692,13 @@ export class DshExecutor implements Executor {
         this.host.engine.assignmentInterrupted(ticket.id, running.id)
       }
       else if (latest?.state === 'pending' && !waitsForPerson(ticket)) this.start(ticket, latest)
+    }
+    // An interrupted ticket's new launch is queued last, so the launches of tickets that never started move behind it.
+    for (const ticketId of this.queue()) {
+      const ticket = this.host.store.tickets.get(ticketId)!, assignment = latestAssignment(ticket)!
+      if (ticket.assignments.some(item => item.startedAt)) continue
+      this.host.effects.cancel('launch', assignment.id)
+      this.start(ticket, assignment)
     }
   }
   /** Runs background worker event handling and updates the `worker` health entry on failure or recovery. */
