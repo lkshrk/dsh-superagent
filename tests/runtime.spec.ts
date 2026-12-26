@@ -1784,11 +1784,13 @@ it('launches a queued Assignment once when the host resumes, and gives a failed 
   const next = await acceptedTicket(feishu('51', '@bot 修 二', { root_id: undefined }))
   await runtime.idle()
   expect(runtime.store.tickets.get(next.ticket.id)!.assignments.at(-1)).toMatchObject({ state: 'running' })
-  // A third waits for the slot; resuming queues its launch again, which runs once the slot frees.
+  // A third waits for the slot; resuming queues its launch again behind the interrupted ticket's, and it runs once the slot frees.
   const queued = await acceptedTicket(feishu('52', '@bot 修 三', { root_id: undefined }))
   await runtime.idle()
   expect(runtime.store.tickets.get(queued.ticket.id)!.assignments.at(-1)).toMatchObject({ state: 'pending' })
   runtime.executor.resume(); runtime.executor.resume()
+  await runtime.idle()
+  expect(runtime.store.tickets.get(next.ticket.id)!.assignments.at(-1)).toMatchObject({ state: 'running' })
   const launches = () => deliveries.mock.calls.filter(([call]) => call.sessionId === queued.sessionId).length
   ;(agents.get(next.sessionId)! as { status: string }).status = 'idle'
   await runtime.pump(); await runtime.idle()
@@ -1950,4 +1952,23 @@ it('keeps the Policy the main Session judges by in its prompt, after admission a
   await runtime.settings.save('policy', { ...saved.policy, rules: rules.map(rule => ({ ...rule, enabled: false })) }, runtime.store.blockRevision('policy'), 'panel')
   expect(policy()).toContain('No rule is enabled: a proactive candidate can only be ignored.')
   expect(policy()).toContain('The accept mode and the rules decide proactive candidates only')
+})
+
+it.each([
+  ['the global limit', { maxWorkers: 2, maxWorkersPerWorkspace: null }],
+  ['a repository Workspace\'s limit', { maxWorkers: 4, maxWorkersPerWorkspace: 2 }],
+])('gives the slots of %s after a restart to the tickets that had started, before those that never did', async (_limit, limits) => {
+  const settings = runtime.store.settings()
+  runtime.store.saveSettings({ ...settings, executor: { ...settings.executor, ...limits } })
+  const ids: string[] = []
+  for (const id of ['1', '2', '3', '4']) ids.push((await acceptedTicket(feishu(id, '@bot 修一下'))).ticket.id)
+  const states = (target: Runtime) => ids.map(id => target.store.tickets.get(id)!.assignments.at(-1)!.state)
+  expect(states(runtime)).toEqual(['running', 'running', 'pending', 'pending'])
+  await runtime.settings.pause(true, 'panel')
+  const next = await restart()
+  await next.ready
+  expect(next.executor.queue()).toEqual(ids)
+  await next.settings.pause(false, 'panel')
+  await next.idle()
+  expect(states(next)).toEqual(['running', 'running', 'pending', 'pending'])
 })
