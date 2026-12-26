@@ -6,9 +6,10 @@ let h: Host | undefined
 beforeEach(() => { lines.length = 0 })
 afterEach(async () => { vi.useRealTimers(); await h?.stop(); h = undefined })
 
+const captureLog = () => { vi.spyOn(process.stderr, 'write').mockImplementation(chunk => { lines.push(String(chunk).trimEnd()); return true }) }
 const start = async (getSandboxStatus?: (id: string) => Promise<unknown>) => {
   h = await startRuntime(undefined, getSandboxStatus ? { services: { sandboxManager: { getSandboxStatus } } } : {})
-  vi.spyOn(process.stderr, 'write').mockImplementation(chunk => { lines.push(String(chunk).trimEnd()); return true })
+  captureLog()
   return h
 }
 /** A worker of CIV-392 whose turn runs. */
@@ -143,11 +144,13 @@ describe('ticket log', () => {
       await host.stop()
       h = undefined
       lines.length = 0
+      // host.stop() restored the capture of stderr.
+      captureLog()
       settle()
       await new Promise(resolve => { setTimeout(resolve, 20) })
       expect(rejected).not.toHaveBeenCalled()
       expect(lines).toEqual([])
-    } finally { process.off('unhandledRejection', rejected) }
+    } finally { process.off('unhandledRejection', rejected); vi.restoreAllMocks() }
   })
   it('logs a heartbeat that failed', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
