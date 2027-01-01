@@ -41,19 +41,16 @@ it('refuses a ready report on failed checks unless the worker says why they are 
   await w.ready({ ci_exception: 'The base branch fails the same test.' })
   expect(w.reported()).toMatchObject({ state: 'ready', summary: 'Done.\n\nReady despite CI: The base branch fails the same test.' })
 })
-it('takes a ready report of a pull request without checks or one that ended, and any other report at once', async () => {
-  const none = await worker({ runs: [] })
-  await none.ready()
-  expect(none.reported()).toMatchObject({ state: 'ready' })
-  await none.host.stop()
-  const ended = await worker({ runs: [check('in_progress')], state: 'closed' })
-  await ended.ready()
-  expect(ended.reported()).toMatchObject({ state: 'ready' })
-  await ended.host.stop()
-  const running = await worker({ runs: [check('in_progress')] })
-  await running.host.runTool(running.sessionId, 'orchestrator_report', { state: 'progress', summary: 'CI runs.' })
-  expect(running.reported()).toMatchObject({ state: 'progress' })
-  expect(running.read).toEqual([])
+it.each([['without checks', { runs: [] }], ['that ended', { runs: [check('in_progress')], state: 'closed' }]])('takes a ready report of a pull request %s', async (_, checks) => {
+  const w = await worker(checks)
+  await w.ready()
+  expect(w.reported()).toMatchObject({ state: 'ready' })
+})
+it('takes a progress report while CI runs, without reading it', async () => {
+  const w = await worker({ runs: [check('in_progress')] })
+  await w.host.runTool(w.sessionId, 'orchestrator_report', { state: 'progress', summary: 'CI runs.' })
+  expect(w.reported()).toMatchObject({ state: 'progress' })
+  expect(w.read).toEqual([])
 })
 it('sums an ended ticket up in numbers', () => {
   const at = (minute: number) => `2026-12-01T10:${String(minute).padStart(2, '0')}:00.000Z`
