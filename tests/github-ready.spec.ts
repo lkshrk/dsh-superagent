@@ -4,7 +4,7 @@ import { ticketSummary } from '../src/app/ticket-log.ts'
 import { feishu, startRuntime, type Host } from './fixtures/host.ts'
 
 let h: Host | undefined
-afterEach(async () => { await h?.stop(); h = undefined; vi.restoreAllMocks() })
+afterEach(async () => { vi.useRealTimers(); await h?.stop(); h = undefined; vi.restoreAllMocks() })
 
 const check = (status: string, conclusion: string | null = null) => ({ name: 'test', status, conclusion })
 /** A worker whose ticket opened PR 7, which has `checks` on its head commit. */
@@ -41,9 +41,30 @@ it('refuses a ready report on failed checks unless the worker says why they are 
   await w.ready({ ci_exception: 'The base branch fails the same test.' })
   expect(w.reported()).toMatchObject({ state: 'ready', summary: 'Done.\n\nReady despite CI: The base branch fails the same test.' })
 })
-it.each([['without checks', { runs: [] }], ['that ended', { runs: [check('in_progress')], state: 'closed' }]])('takes a ready report of a pull request %s', async (_, checks) => {
-  const w = await worker(checks)
+it('takes a ready report of a pull request that ended', async () => {
+  const w = await worker({ runs: [check('in_progress')], state: 'closed' })
   await w.ready()
+  expect(w.reported()).toMatchObject({ state: 'ready' })
+})
+it('waits for the checks of a head commit that has none yet, and refuses the ready report once one runs', async () => {
+  const w = await worker({ runs: [] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const refused = expect(w.ready()).rejects.toThrow('PR #7 at abcdef1: 1 still running')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(w.reported()).toBeUndefined()
+  w.checks.runs = [check('queued')]
+  await vi.advanceTimersByTimeAsync(3000)
+  await refused
+  expect(w.reported()).toBeUndefined()
+})
+it('takes a ready report of a pull request that still has no checks after 15 seconds', async () => {
+  const w = await worker({ runs: [] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const ready = w.ready()
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(w.reported()).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1000)
+  await ready
   expect(w.reported()).toMatchObject({ state: 'ready' })
 })
 it('takes a progress report while CI runs, without reading it', async () => {
