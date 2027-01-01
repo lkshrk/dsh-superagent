@@ -629,9 +629,9 @@ describe('a worker whose work runs in the background', () => {
     session.resolve()
     await new Promise(resolve => setTimeout(resolve, 20))
     drain.resolve()
-    // The message reaches the worker after the stop's cancel, which would have dropped it.
+    // The message reaches the worker right after the stop's cancel, which would have dropped it, not at a later retry.
     const message = expect.objectContaining({ sessionId: one.sessionId, text: expect.stringContaining('按钮再大一点') })
-    await vi.waitFor(() => expect(h.deliveries).toHaveBeenCalledWith(message), { timeout: 5000 })
+    await vi.waitFor(() => expect(h.deliveries).toHaveBeenCalledWith(message))
     const delivered = h.deliveries.mock.calls.findIndex(([call]) => call.sessionId === one.sessionId && call.text.includes('按钮再大一点'))
     expect(h.deliveries.mock.invocationCallOrder[delivered]).toBeGreaterThan(agent.cancel.mock.invocationCallOrder.at(-1)!)
   })
