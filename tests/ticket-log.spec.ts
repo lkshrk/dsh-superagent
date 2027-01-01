@@ -55,7 +55,8 @@ describe('ticket log', () => {
     await report({ state: 'ready' })
     expect(lines.map(line => line.split(';')[0])).toEqual([`${name} in acme/widgets asks a person a question`,
       `${name} in acme/widgets asks a person a question and goes on with its default`,
-      `${name} in acme/widgets handed back: blocked`, `${name} in acme/widgets handed back: ready`, `${name} in acme/widgets ended: completed`])
+      `${name} in acme/widgets handed back: blocked`, `${name} in acme/widgets handed back: ready`, `${name} in acme/widgets ended: completed`,
+      expect.stringMatching(/ in acme\/widgets summary: outcome=completed queued_s=\d+ total_s=\d+ assignments=\d+ human_messages=\d+ pulls=0$/)])
     expect(lines.join('\n')).not.toContain('SECRET')
   })
   it('says every five minutes what a running worker and its subagents do', async () => {

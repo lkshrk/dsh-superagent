@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { liveTicket, type EngineForExecutor, type Ticket } from '../../core/index.ts'
 import { IM_WORDS } from '../../infra/text.ts'
 import { claimPull, pullRepository, readPull, ticketRepository, ticketThread } from '../../sources/github-pull.ts'
+import { notReady } from '../../sources/github-ready.ts'
 import { SOURCE } from '../../sources/github-trigger.ts'
 import type { SourceContext } from '../../sources/host.ts'
 import { readResource, type ResourceHost } from '../resources.ts'
@@ -88,6 +89,7 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         question_for_trigger_id: z.string().optional().describe('With human_action: the human message that raised the question, which is asked where that person wrote.'),
         pr_number: z.number().int().positive().nullish().describe(`The ticket's PR: its source PR, or one by ${host.github.deployment.github.login} from a branch named after this ticket (DSH_SUPERAGENT_NAME).`),
         pr_repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/).optional().describe('With pr_number: the PR\'s repository, owner/name, when it is not the ticket\'s (DSH_SUPERAGENT_GITHUB_REPOSITORY).'),
+        ci_exception: z.string().trim().optional().describe('Why it is ready despite CI.'),
         reply_to_trigger_id: z.string().optional().describe('The explicit human question this report answers; never for ordinary progress.'),
       }).strict(),
       execute: async (args, signal) => {
@@ -95,11 +97,14 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         if (!current || !liveTicket(current)) throw new Error('Ticket ended (PR was closed or work finished); do not resume it')
         const repository = () => pullRepository(host.github.deployment, args.pr_repository ?? ticketRepository(current, host.github.triggers.get(current.origin.triggerId)))
         const pull = args.pr_number != null ? await readPull(host.github, args.pr_number, signal, repository()) : undefined
+        const unready = args.state === 'ready' && !args.ci_exception ? await notReady(host.github, current, pull ? [pull] : [], signal) : undefined
+        if (unready) throw new Error(`Not ready: ${unready}. Wait for CI or fix it, then report ready again; if it is no fault of this work, say why in ci_exception`)
+        const summary = args.state === 'ready' && args.ci_exception ? `${args.summary}\n\nReady despite CI: ${args.ci_exception}` : args.summary
         // Claim the PR, record the report, and queue the relay atomically so a rejected PR claim or invalid report leaves no partial state, and a recorded report always reaches the main Session.
         return host.store.atomic(() => {
           const refused = pull && claimPull(host.github, ticketId, pull)
           if (refused) throw new Error(refused)
-          const report = { state: args.state, summary: args.summary, ...(args.human_action !== undefined ? { question: args.human_action } : {}),
+          const report = { state: args.state, summary, ...(args.human_action !== undefined ? { question: args.human_action } : {}),
             ...(args.default_action ? { default: args.default_action } : {}),
             ...(args.question_for_trigger_id ? { askedBy: args.question_for_trigger_id } : {}),
             ...(args.reply_to_trigger_id ? { answers: args.reply_to_trigger_id } : {}) }

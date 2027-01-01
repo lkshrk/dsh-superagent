@@ -35,6 +35,15 @@ export function ticketIdentifier(host: Pick<TicketLogHost, 'store' | 'repository
     ? `${ticketRepository(ticket, origin) ?? host.repository()}#${origin.meta.number}` : undefined
 }
 
+/** An ended ticket in numbers, in whole seconds, as `key=value` pairs that a log query can read. */
+export function ticketSummary({ assignments, inputs, follows, ended }: Pick<Ticket, 'assignments' | 'inputs' | 'follows' | 'ended'>): string {
+  const first = assignments[0], started = assignments.find(assignment => assignment.startedAt)?.startedAt
+  const seconds = (from?: string, to?: string) => from && to ? Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000)) : 'none'
+  return [`outcome=${ended?.outcome ?? 'none'}`, `queued_s=${seconds(first?.createdAt, started)}`, `total_s=${seconds(first?.createdAt, ended?.at)}`,
+    `assignments=${assignments.length}`, `human_messages=${inputs.filter(input => input.kind === 'trigger' && input.human && !input.context).length}`,
+    `pulls=${(follows ?? []).filter(follow => follow.own).length}`].join(' ')
+}
+
 /** Writes no text of a message, question, command or tool result: only names, states, counts and times. */
 export class TicketLog {
   private readonly activities = new Map<string, Activity>()
@@ -86,6 +95,8 @@ export class TicketLog {
       else if (state === 'waiting' && !asked) this.line(ticketId, 'waits for a message')
     } else if (event.type === 'ticket.ended') {
       this.line(event.data.ticketId, `ended: ${event.data.outcome}`)
+      const ticket = this.host.store.tickets.get(event.data.ticketId)
+      if (ticket) this.line(ticket.id, `summary: ${ticketSummary(ticket)}`, false)
       this.activities.delete(event.data.ticketId)
     }
   }
