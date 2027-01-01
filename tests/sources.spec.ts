@@ -1303,7 +1303,7 @@ describe('feishu event consumer', () => {
     const path = join(dir, 'lark-bot')
     writeFileSync(path, `#!/bin/sh
   [ "$1" = event ] || { echo '{"ok":true,"data":{}}'; exit 0; }
-  n=$(cat '${dir}/runs' 2>/dev/null || echo 0); n=$((n + 1)); echo $n > '${dir}/runs'; echo $$ > '${dir}/pid'
+  n=$(cat '${dir}/runs' 2>/dev/null || echo 0); n=$((n + 1)); echo $$ > '${dir}/pid'; echo $n > '${dir}/runs'
   case ${mode} in
     never) exec sleep 60 ;;
     warn) echo '[event] ready' >&2; echo 'WARN the connection was reset' >&2; exec sleep 60 ;;
