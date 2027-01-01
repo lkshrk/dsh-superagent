@@ -62,3 +62,23 @@ it('stops the Runtime\'s work when its lock is compromised', async () => {
   expect(runtime.health.runtime).toMatchObject({ state: 'error', detail: 'the lock was taken over' })
   await fiber.dispose()
 }, 20_000)
+
+it('has provided its service once it loaded beside permission presets, and loads without them until they arrive', async () => {
+  const ctx = host()
+  const local = () => ctx.plugin(plugin as never, { stateDir } as never)
+  const waiting = await local()
+  expect(ctx.get('orchestrator')).toBeUndefined()
+  ctx.reflect.provide('permissionPresets', {})
+  await vi.waitFor(() => { expect(ctx.get('orchestrator')).toBeDefined() }, 5000)
+  await waiting.dispose()
+  const loaded = await local()
+  expect(ctx.get('orchestrator')).toBeDefined()
+  await loaded.dispose()
+}, 20_000)
+it('fails to load beside permission presets when the Runtime cannot be built', async () => {
+  mkdirSync(join(stateDir, 'orchestrator.sqlite'), { recursive: true })
+  const ctx = host()
+  ctx.reflect.provide('permissionPresets', {})
+  await expect(ctx.plugin(plugin as never, { stateDir } as never)).rejects.toThrow()
+  expect(await locked()).toBe(false)
+})

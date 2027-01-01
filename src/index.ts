@@ -22,7 +22,8 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
   }
   // Sessions on this host need DSH's permission presets; remote sandboxes run without them, and dsh-yawn leaves them out.
   if (machine.remoteWorkers) await start(ctx, machine, restart)
-  else ctx.inject(['permissionPresets'], child => start(child, machine, restart))
+  // Awaited so that DSH's startup check finds the orchestrator service the Sources wait for.
+  else await ctx.inject(['permissionPresets'], child => start(child, machine, restart))
 }
 async function start(ctx: Context, machine: Machine, restart: () => void): Promise<void> {
   let runtime: Runtime | undefined
