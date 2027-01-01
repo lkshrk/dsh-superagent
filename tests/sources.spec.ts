@@ -1177,7 +1177,7 @@ describe('source context', () => {
     expect(h.tickets.changed(next, 10).items).toEqual([])
     h.store.tickets.save({ ...openTicket('second'), updatedAt: '2026-11-14T10:00:01.000Z' })
     expect(h.tickets.changed(after, 0).items).toHaveLength(1)
-    for (let n = 0; n < 501; n++) h.store.tickets.save({ ...openTicket(`bulk-${String(n).padStart(3, '0')}`), updatedAt: '2026-11-14T11:00:00.000Z' })
+    h.store.atomic(() => { for (let n = 0; n < 501; n++) h.store.tickets.save({ ...openTicket(`bulk-${String(n).padStart(3, '0')}`), updatedAt: '2026-11-14T11:00:00.000Z' }) })
     expect(h.tickets.changed(after, 9999).items).toHaveLength(500)
     h.store.close()
   })
